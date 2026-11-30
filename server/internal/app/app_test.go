@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/all3n/alcor-learn/server/internal/app"
 	"github.com/all3n/alcor-learn/server/internal/config"
@@ -25,6 +26,7 @@ import (
 type harness struct {
 	t   *testing.T
 	srv *httptest.Server
+	db  *gorm.DB
 }
 
 func newHarness(t *testing.T) *harness {
@@ -37,6 +39,8 @@ func newHarness(t *testing.T) *harness {
 	cfg.Auth.AllowRegister = true
 	cfg.Bootstrap.AdminPassword = "admin-pass-123"
 	cfg.Server.ServeWeb = false
+	cfg.Content.SyncTimeout = 50 * time.Millisecond
+	cfg.Content.Lease = time.Second
 
 	db, err := database.Open(cfg.Database)
 	require.NoError(t, err)
@@ -45,7 +49,7 @@ func newHarness(t *testing.T) *harness {
 	require.NoError(t, a.Bootstrap(context.Background()))
 	srv := httptest.NewServer(a.Handler())
 	t.Cleanup(func() { srv.Close(); _ = database.Close(db) })
-	return &harness{t: t, srv: srv}
+	return &harness{t: t, srv: srv, db: db}
 }
 
 type resp struct {
@@ -245,6 +249,48 @@ func TestLearningFlow(t *testing.T) {
 	assert.Empty(t, rels)
 	ms := decode[[]idOnly](t, h.do("GET", "/mastery", admin, nil))
 	assert.Empty(t, ms)
+}
+
+func TestPluginsAndContentAPI(t *testing.T) {
+	h := newHarness(t)
+	admin := h.login("admin", "admin-pass-123")
+	require.Equal(t, http.StatusCreated, h.do("POST", "/auth/register", "", map[string]string{"username": "learner", "password": "learner-pass-123"}).Status)
+	learner := h.login("learner", "learner-pass-123")
+	assert.Equal(t, http.StatusForbidden, h.do("GET", "/admin/plugins", learner, nil).Status)
+	assert.Equal(t, http.StatusOK, h.do("GET", "/admin/plugins", admin, nil).Status)
+
+	channelResponse := h.do("POST", "/admin/content/channels", admin, map[string]any{
+		"name": "Latest papers", "slug": "latest-papers", "topic": "algorithm", "plugin_id": "builtin.arxiv",
+		"schedule_minutes": 60, "enabled": true, "config": map[string]any{"categories": []string{"cs.LG"}, "max_results": 10},
+	})
+	require.Equal(t, http.StatusCreated, channelResponse.Status, channelResponse.Error)
+	channel := decode[idOnly](t, channelResponse)
+	assert.Equal(t, http.StatusOK, h.do("GET", "/content/channels", learner, nil).Status)
+	assert.Equal(t, http.StatusForbidden, h.do("GET", "/admin/content/channels", learner, nil).Status)
+
+	now := time.Now().UTC()
+	require.NoError(t, h.db.Table("content_items").Create(map[string]any{
+		"channel_id": channel.ID, "external_id": "fixture-paper", "content_hash": "hash", "title": "Fixture paper", "summary": "Useful abstract",
+		"url": "https://example.com/paper", "content_type": "paper", "language": "en", "authors_json": `["Alice"]`, "tags_json": `["cs.LG"]`,
+		"published_at": now, "fetched_at": now, "created_at": now, "updated_at": now,
+	}).Error)
+	items := decode[struct {
+		Items []idOnly
+		Total int64
+	}](t, h.do("GET", "/content/items?topic=algorithm", learner, nil))
+	require.EqualValues(t, 1, items.Total)
+	require.Len(t, items.Items, 1)
+	createdLog := h.do("POST", fmt.Sprintf("/content/items/%d/create-log", items.Items[0].ID), learner, map[string]any{"duration_minutes": 15, "point_ids": []uint64{}})
+	require.Equal(t, http.StatusCreated, createdLog.Status, createdLog.Error)
+	logs := decode[struct{ Total int64 }](t, h.do("GET", "/learning/logs", learner, nil))
+	assert.EqualValues(t, 1, logs.Total)
+
+	syncResponse := h.do("POST", fmt.Sprintf("/admin/content/channels/%d/sync", channel.ID), admin, nil)
+	assert.Equal(t, http.StatusAccepted, syncResponse.Status)
+	require.Eventually(t, func() bool {
+		runs := decode[[]struct{ Status string }](t, h.do("GET", fmt.Sprintf("/admin/content/sync-runs?channel_id=%d", channel.ID), admin, nil))
+		return len(runs) > 0 && runs[0].Status != "running"
+	}, 2*time.Second, 25*time.Millisecond)
 }
 
 func TestLogsAreOwnerScoped(t *testing.T) {

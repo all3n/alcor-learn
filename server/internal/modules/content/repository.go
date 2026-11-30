@@ -59,6 +59,12 @@ func (r *gormRepository) ListChannels(ctx context.Context, enabledOnly bool) ([]
 	return values, err
 }
 func (r *gormRepository) DeleteChannel(ctx context.Context, id uint64) error {
+	if err := r.conn(ctx).Where("channel_id = ?", id).Delete(&Item{}).Error; err != nil {
+		return err
+	}
+	if err := r.conn(ctx).Where("channel_id = ?", id).Delete(&SyncRun{}).Error; err != nil {
+		return err
+	}
 	return r.conn(ctx).Delete(&Channel{}, id).Error
 }
 

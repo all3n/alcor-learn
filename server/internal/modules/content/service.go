@@ -120,7 +120,7 @@ func (s *service) validateInput(ctx context.Context, input ChannelInput) error {
 }
 
 func (s *service) DeleteChannel(ctx context.Context, id uint64) error {
-	return s.repo.DeleteChannel(ctx, id)
+	return s.tx.WithinTx(ctx, func(ctx context.Context) error { return s.repo.DeleteChannel(ctx, id) })
 }
 func (s *service) GetChannel(ctx context.Context, id uint64) (Channel, error) {
 	return s.repo.GetChannel(ctx, id)

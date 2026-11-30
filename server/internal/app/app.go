@@ -93,8 +93,25 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 		learning.NewModule(learn),
 		mastery.NewModule(mast),
 		dashboard.NewModule(dash),
+		plugins.NewModule(pluginService),
+		content.NewModule(contentService, contentLogAdapter{learning: learn}),
 	}
 	return a
+}
+
+type contentLogAdapter struct{ learning learning.Service }
+
+func (a contentLogAdapter) CreateFromContent(ctx context.Context, userID uint64, item content.Item, pointIDs []uint64, duration int) (any, error) {
+	logType := "reading"
+	switch item.ContentType {
+	case "video":
+		logType = "video"
+	case "course":
+		logType = "course"
+	case "practice":
+		logType = "practice"
+	}
+	return a.learning.Create(ctx, userID, learning.LogInput{Title: item.Title, Type: logType, DurationMinutes: duration, Content: item.Summary, ResourceURL: item.URL, PointIDs: pointIDs})
 }
 
 func (a *App) RunBackground(ctx context.Context) error {

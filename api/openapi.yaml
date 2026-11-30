@@ -24,6 +24,8 @@ tags:
   - { name: learning, description: 学习记录 }
   - { name: mastery, description: 掌握度评估 }
   - { name: dashboard, description: 概览与统计 }
+  - { name: plugins, description: 动态插件管理（后台） }
+  - { name: content, description: 外部学习内容发现与渠道管理 }
   - { name: system, description: 系统 }
 
 paths:
@@ -423,6 +425,98 @@ paths:
             application/json:
               schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/AdminStats" } } }
 
+  # ---------------- plugins and content ----------------
+  /admin/plugins:
+    get: { tags: [plugins], operationId: listPlugins, responses: { "200": { description: OK } } }
+  /admin/plugins/install:
+    post:
+      tags: [plugins]
+      operationId: installPlugin
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PluginInstallInput" } } } }
+      responses: { "201": { description: Installed }, "422": { $ref: "#/components/responses/Error" } }
+  /admin/plugins/{plugin_id}:
+    parameters: [{ name: plugin_id, in: path, required: true, schema: { type: string } }]
+    get: { tags: [plugins], operationId: getPlugin, responses: { "200": { description: OK } } }
+    delete: { tags: [plugins], operationId: uninstallPlugin, responses: { "204": { description: Uninstalled }, "409": { $ref: "#/components/responses/Error" } } }
+  /admin/plugins/{plugin_id}/check-updates:
+    parameters: [{ name: plugin_id, in: path, required: true, schema: { type: string } }]
+    post: { tags: [plugins], operationId: checkPluginUpdates, responses: { "200": { description: OK } } }
+  /admin/plugins/{plugin_id}/upgrade:
+    parameters: [{ name: plugin_id, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [plugins]
+      operationId: upgradePlugin
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PluginUpgradeInput" } } } }
+      responses: { "200": { description: Upgraded }, "422": { $ref: "#/components/responses/Error" } }
+  /admin/plugins/{plugin_id}/rollback:
+    parameters: [{ name: plugin_id, in: path, required: true, schema: { type: string } }]
+    post: { tags: [plugins], operationId: rollbackPlugin, responses: { "200": { description: Rolled back } } }
+  /admin/plugins/{plugin_id}/enable:
+    parameters: [{ name: plugin_id, in: path, required: true, schema: { type: string } }]
+    post: { tags: [plugins], operationId: enablePlugin, responses: { "200": { description: Enabled } } }
+  /admin/plugins/{plugin_id}/disable:
+    parameters: [{ name: plugin_id, in: path, required: true, schema: { type: string } }]
+    post: { tags: [plugins], operationId: disablePlugin, responses: { "200": { description: Disabled } } }
+  /admin/plugins/{plugin_id}/policy:
+    parameters: [{ name: plugin_id, in: path, required: true, schema: { type: string } }]
+    put:
+      tags: [plugins]
+      operationId: setPluginUpdatePolicy
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [policy], properties: { policy: { type: string, enum: [manual, patch, minor] } } } } } }
+      responses: { "200": { description: Updated } }
+  /admin/plugins/{plugin_id}/operations:
+    parameters: [{ name: plugin_id, in: path, required: true, schema: { type: string } }]
+    get: { tags: [plugins], operationId: listPluginOperations, responses: { "200": { description: OK } } }
+  /content/channels:
+    get: { tags: [content], operationId: listContentChannels, responses: { "200": { description: OK } } }
+  /content/items:
+    get:
+      tags: [content]
+      operationId: listContentItems
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: channel_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: topic, in: query, schema: { type: string } }
+        - { name: content_type, in: query, schema: { type: string } }
+        - { name: language, in: query, schema: { type: string } }
+        - { name: keyword, in: query, schema: { type: string } }
+      responses: { "200": { description: OK } }
+  /content/items/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get: { tags: [content], operationId: getContentItem, responses: { "200": { description: OK } } }
+  /content/items/{id}/create-log:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      tags: [content]
+      operationId: createLearningLogFromContent
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { point_ids: { type: array, items: { type: integer, format: int64 } }, duration_minutes: { type: integer, minimum: 0, maximum: 1440 } } } } } }
+      responses: { "201": { description: Created } }
+  /admin/content/channels:
+    get: { tags: [content], operationId: adminListContentChannels, responses: { "200": { description: OK } } }
+    post:
+      tags: [content]
+      operationId: createContentChannel
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ContentChannelInput" } } } }
+      responses: { "201": { description: Created }, "422": { $ref: "#/components/responses/Error" } }
+  /admin/content/channels/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [content]
+      operationId: updateContentChannel
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ContentChannelInput" } } } }
+      responses: { "200": { description: Updated } }
+    delete: { tags: [content], operationId: deleteContentChannel, responses: { "204": { description: Deleted } } }
+  /admin/content/channels/{id}/sync:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post: { tags: [content], operationId: syncContentChannel, responses: { "202": { description: Accepted } } }
+  /admin/content/sync-runs:
+    get:
+      tags: [content]
+      operationId: listContentSyncRuns
+      parameters: [{ name: channel_id, in: query, schema: { type: integer, format: int64 } }]
+      responses: { "200": { description: OK } }
+
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -462,6 +556,108 @@ components:
       content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Overview" } } } } }
 
   schemas:
+    PluginInstallInput:
+      type: object
+      required: [registry, plugin_id, version]
+      properties:
+        registry: { type: string }
+        plugin_id: { type: string }
+        version: { type: string }
+        approve: { type: boolean, default: false }
+    PluginUpgradeInput:
+      type: object
+      required: [registry, version]
+      properties:
+        registry: { type: string }
+        version: { type: string }
+        approve: { type: boolean, default: false }
+    PluginCapability:
+      type: object
+      properties:
+        type: { type: string }
+        entrypoints: { type: object, additionalProperties: { type: string } }
+    PluginInstallation:
+      type: object
+      properties:
+        plugin_id: { type: string }
+        enabled: { type: boolean }
+        current_version: { type: string }
+        previous_version: { type: string }
+        update_policy: { type: string, enum: [manual, patch, minor] }
+        registry: { type: string }
+        name: { type: string }
+        capabilities: { type: array, items: { $ref: "#/components/schemas/PluginCapability" } }
+        permissions: { type: object, additionalProperties: true }
+        approved: { type: boolean }
+        digest: { type: string }
+        health: { type: string }
+    PluginOperation:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        plugin_id: { type: string }
+        action: { type: string }
+        status: { type: string }
+        from_version: { type: string }
+        to_version: { type: string }
+        error: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+    ContentChannelInput:
+      type: object
+      required: [name, slug, topic, plugin_id, schedule_minutes, config, enabled]
+      properties:
+        name: { type: string, maxLength: 128 }
+        slug: { type: string, maxLength: 128 }
+        topic: { type: string, maxLength: 64 }
+        plugin_id: { type: string }
+        schedule_minutes: { type: integer, minimum: 15, maximum: 1440 }
+        config: { type: object, additionalProperties: true }
+        enabled: { type: boolean }
+    ContentChannel:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        topic: { type: string }
+        plugin_id: { type: string }
+        capability_version: { type: string }
+        enabled: { type: boolean }
+        schedule_minutes: { type: integer }
+        config_json: { type: string }
+        last_synced_at: { type: string, format: date-time, nullable: true }
+        next_sync_at: { type: string, format: date-time, nullable: true }
+    ContentItem:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        channel_id: { type: integer, format: int64 }
+        title: { type: string }
+        summary: { type: string }
+        url: { type: string, format: uri }
+        audio_url: { type: string, format: uri }
+        image_url: { type: string, format: uri }
+        content_type: { type: string }
+        language: { type: string }
+        authors: { type: array, items: { type: string } }
+        tags: { type: array, items: { type: string } }
+        published_at: { type: string, format: date-time }
+    ContentSyncRun:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        channel_id: { type: integer, format: int64 }
+        trigger: { type: string }
+        status: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+        fetched_count: { type: integer }
+        created_count: { type: integer }
+        updated_count: { type: integer }
+        error_code: { type: string }
+        error_message: { type: string }
+
     # ---- common ----
     Error:
       type: object
