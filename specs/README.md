@@ -42,6 +42,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | 用户档案、家庭子账号与自定义领域视角 | verified | [0005-user-profiles-and-family-accounts](tasks/0005-user-profiles-and-family-accounts/README.md) |
 | 多语种学习与语言能力衡量指标 | verified | [0006-language-learning-metrics](tasks/0006-language-learning-metrics/README.md) |
 | AI 导师、个人诊断报告与智能学习计划 | verified | [0007-ai-learning-copilot](tasks/0007-ai-learning-copilot/README.md) |
+| AI 工作台可读性与状态同步优化 | in_progress | [0008-ai-workspace-usability](tasks/0008-ai-workspace-usability/README.md) |
 
 ## 新任务流程
 

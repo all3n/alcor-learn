@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Card, Checkbox, Empty, Flex, Input, Pagination, Popconfirm, Progress, Select, Space, Spin, Tag, Typography } from 'antd'
 import { api, type AIArtifact, type AIKind } from './api/client'
@@ -31,20 +31,53 @@ function Workspace() {
   const models = useQuery({ queryKey: ['ai-models'], queryFn: api.aiModels })
   const context = useQuery({ queryKey: ['ai-context', perspective], queryFn: api.aiContext })
   const history = useQuery({ queryKey: ['ai-history', perspective, filter, page], queryFn: () => api.aiArtifacts({ kind: filter, page }) })
+  useEffect(() => {
+    if (!history.data || history.isFetching) return
+    const lastPage = Math.max(1, Math.ceil(history.data.total / history.data.page_size))
+    if (page > lastPage) setPage(lastPage)
+  }, [history.data, history.isFetching, page])
   const detail = useQuery({ queryKey: ['ai-artifact', perspective, selected], queryFn: () => api.aiArtifact(selected!), enabled: selected !== undefined })
   const fail = (error: Error) => { void message.error(error.message) }
-  const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['ai-history', perspective] }) }
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['ai-history', perspective] })
   const generate = useMutation({
     mutationFn: () => api.aiGenerate({ kind, model: model || models.data?.default_model, focus, days }),
-    onSuccess: (artifact) => { refresh(); setSelected(artifact.id); void message.success('已生成并保存') },
+    onSuccess: async (artifact) => {
+      queryClient.setQueryData(['ai-artifact', perspective, artifact.id], artifact)
+      setFilter(artifact.kind)
+      setPage(1)
+      setSelected(artifact.id)
+      await refresh()
+      void message.success('已生成并保存')
+    },
     onError: fail,
   })
   const update = useMutation({
     mutationFn: ({ artifact, index, done, record }: { artifact: AIArtifact; index: number; done: boolean; record?: boolean }) => api.aiUpdateItem(artifact.id, index, done, record),
-    onSuccess: (artifact) => { queryClient.setQueryData(['ai-artifact', perspective, artifact.id], artifact); refresh(); void queryClient.invalidateQueries({ queryKey: ['ai-context', perspective] }); void queryClient.invalidateQueries({ queryKey: ['overview'] }); void queryClient.invalidateQueries({ queryKey: ['learning'] }) },
+    onSuccess: async (artifact, input) => {
+      queryClient.setQueryData(['ai-artifact', perspective, artifact.id], artifact)
+      const updates = [refresh()]
+      if (input.record) {
+        updates.push(
+          queryClient.invalidateQueries({ queryKey: ['ai-context', perspective] }),
+          queryClient.invalidateQueries({ queryKey: ['overview', perspective] }),
+          queryClient.invalidateQueries({ queryKey: ['logs', perspective] }),
+        )
+      }
+      await Promise.all(updates)
+      void message.success(input.record ? '已完成并记入学习记录' : '任务状态已保存')
+    },
     onError: fail,
   })
-  const remove = useMutation({ mutationFn: api.aiDelete, onSuccess: () => { setSelected(undefined); refresh() }, onError: fail })
+  const remove = useMutation({
+    mutationFn: api.aiDelete,
+    onSuccess: async (_, id) => {
+      setSelected((current) => current === id ? undefined : current)
+      queryClient.removeQueries({ queryKey: ['ai-artifact', perspective, id], exact: true })
+      await refresh()
+      void message.success('报告已删除')
+    },
+    onError: fail,
+  })
   const snapshot = context.data
   const artifact = detail.data
   const error = models.error || context.error || history.error || detail.error
