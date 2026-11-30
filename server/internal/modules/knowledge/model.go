@@ -15,9 +15,10 @@ const (
 	RelationExtends      = "extends"      // target deepens / extends source
 )
 
-// Domain is a top-level knowledge area (e.g. "Go 语言", "分布式系统").
+// Domain is a top-level knowledge area (e.g. "Go 语言", "分布式系统", or a user's custom subject like "语文", "数学").
 type Domain struct {
-	ID          uint64 `gorm:"primaryKey"`
+	ID          uint64  `gorm:"primaryKey"`
+	OwnerUserID *uint64 // nil = public/system domain; non-nil = user-scoped custom subject
 	Name        string
 	Description string
 	Color       string
@@ -62,6 +63,7 @@ func (Relation) TableName() string { return "knowledge_relations" }
 // DomainDTO is the API view of a Domain.
 type DomainDTO struct {
 	ID          uint64    `json:"id"`
+	OwnerUserID *uint64   `json:"owner_user_id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	Color       string    `json:"color"`

@@ -32,10 +32,11 @@ type PointInput struct {
 // PointQuery lists points.
 type PointQuery struct {
 	httpx.PageQuery
-	DomainID uint64  `form:"domain_id"`
-	ParentID *uint64 `form:"parent_id"`
-	Keyword  string  `form:"keyword" binding:"omitempty,max=64"`
-	Tag      string  `form:"tag" binding:"omitempty,max=32"`
+	DomainID  uint64   `form:"domain_id"`
+	DomainIDs []uint64 `form:"-"`
+	ParentID  *uint64  `form:"parent_id"`
+	Keyword   string   `form:"keyword" binding:"omitempty,max=64"`
+	Tag       string   `form:"tag" binding:"omitempty,max=32"`
 }
 
 // RelationInput creates a relation.
@@ -61,9 +62,18 @@ type Stats struct {
 // Service is the knowledge use-case API.
 type Service interface {
 	ListDomains(ctx context.Context) ([]DomainDTO, error)
+	ListDomainsForUser(ctx context.Context, userID uint64) ([]DomainDTO, error)
 	CreateDomain(ctx context.Context, in DomainInput) (*Domain, error)
 	UpdateDomain(ctx context.Context, id uint64, in DomainInput) (*Domain, error)
 	DeleteDomain(ctx context.Context, id uint64) error
+
+	CreateUserDomain(ctx context.Context, userID uint64, in DomainInput) (*Domain, error)
+	UpdateUserDomain(ctx context.Context, userID, id uint64, in DomainInput) (*Domain, error)
+	DeleteUserDomain(ctx context.Context, userID, id uint64) error
+	CreateUserPoint(ctx context.Context, userID uint64, in PointInput) (*Point, error)
+	UpdateUserPoint(ctx context.Context, userID, id uint64, in PointInput) (*Point, error)
+	DeleteUserPoint(ctx context.Context, userID, id uint64) error
+	ApplyTemplate(ctx context.Context, userID uint64, templateCode string) ([]DomainDTO, error)
 
 	ListPoints(ctx context.Context, q PointQuery) ([]Point, int64, error)
 	PointOptions(ctx context.Context, domainID uint64) ([]PointOption, error)
@@ -87,6 +97,8 @@ type Service interface {
 var (
 	ErrDomainExists     = errs.ErrConflict.WithMessage("同名知识领域已存在")
 	ErrDomainNotEmpty   = errs.ErrConflict.WithMessage("领域下仍有知识点，无法删除")
+	ErrNotDomainOwner   = errs.ErrForbidden.WithMessage("只能修改或删除当前用户自己创建的专属领域/知识点")
+	ErrUnknownTemplate  = errs.ErrValidation.WithMessage("未知的学科预设模板")
 	ErrPointExists      = errs.ErrConflict.WithMessage("该领域下已存在同名知识点")
 	ErrInvalidParent    = errs.ErrValidation.WithMessage("父知识点无效：必须存在、属于同一领域且不能形成环")
 	ErrSelfRelation     = errs.ErrValidation.WithMessage("知识点不能与自身建立关系")
@@ -111,20 +123,33 @@ func (s *service) ListDomains(ctx context.Context) ([]DomainDTO, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.mapDomainDTOs(ctx, ds)
+}
+
+func (s *service) ListDomainsForUser(ctx context.Context, userID uint64) ([]DomainDTO, error) {
+	ds, err := s.repo.ListDomainsForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.mapDomainDTOs(ctx, ds)
+}
+
+func (s *service) mapDomainDTOs(ctx context.Context, ds []Domain) ([]DomainDTO, error) {
 	counts, err := s.repo.CountPointsByDomain(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return httpx.MapSlice(ds, func(d Domain) DomainDTO {
 		return DomainDTO{
-			ID: d.ID, Name: d.Name, Description: d.Description, Color: d.Color, SortOrder: d.SortOrder,
+			ID: d.ID, OwnerUserID: d.OwnerUserID, Name: d.Name, Description: d.Description,
+			Color: d.Color, SortOrder: d.SortOrder,
 			PointCount: counts[d.ID], CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 		}
 	}), nil
 }
 
-func (s *service) checkDomainName(ctx context.Context, name string, selfID uint64) error {
-	d, err := s.repo.FindDomainByName(ctx, name)
+func (s *service) checkDomainName(ctx context.Context, ownerUserID *uint64, name string, selfID uint64) error {
+	d, err := s.repo.FindDomainByOwnerAndName(ctx, ownerUserID, name)
 	switch {
 	case err == nil && d.ID != selfID:
 		return ErrDomainExists
@@ -136,7 +161,7 @@ func (s *service) checkDomainName(ctx context.Context, name string, selfID uint6
 
 func (s *service) CreateDomain(ctx context.Context, in DomainInput) (*Domain, error) {
 	name := strings.TrimSpace(in.Name)
-	if err := s.checkDomainName(ctx, name, 0); err != nil {
+	if err := s.checkDomainName(ctx, nil, name, 0); err != nil {
 		return nil, err
 	}
 	d := &Domain{Name: name, Description: strings.TrimSpace(in.Description), Color: in.Color, SortOrder: in.SortOrder}
@@ -149,7 +174,7 @@ func (s *service) UpdateDomain(ctx context.Context, id uint64, in DomainInput) (
 		return nil, err
 	}
 	name := strings.TrimSpace(in.Name)
-	if err := s.checkDomainName(ctx, name, id); err != nil {
+	if err := s.checkDomainName(ctx, d.OwnerUserID, name, id); err != nil {
 		return nil, err
 	}
 	d.Name, d.Description, d.Color, d.SortOrder = name, strings.TrimSpace(in.Description), in.Color, in.SortOrder
@@ -172,11 +197,251 @@ func (s *service) DeleteDomain(ctx context.Context, id uint64) error {
 	})
 }
 
+func (s *service) CreateUserDomain(ctx context.Context, userID uint64, in DomainInput) (*Domain, error) {
+	name := strings.TrimSpace(in.Name)
+	if err := s.checkDomainName(ctx, &userID, name, 0); err != nil {
+		return nil, err
+	}
+	color := in.Color
+	if color == "" {
+		color = "#0f766e"
+	}
+	d := &Domain{OwnerUserID: &userID, Name: name, Description: strings.TrimSpace(in.Description), Color: color, SortOrder: in.SortOrder}
+	return d, s.repo.CreateDomain(ctx, d)
+}
+
+func (s *service) UpdateUserDomain(ctx context.Context, userID, id uint64, in DomainInput) (*Domain, error) {
+	d, err := s.repo.FindDomain(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if d.OwnerUserID == nil || *d.OwnerUserID != userID {
+		return nil, ErrNotDomainOwner
+	}
+	name := strings.TrimSpace(in.Name)
+	if err := s.checkDomainName(ctx, &userID, name, id); err != nil {
+		return nil, err
+	}
+	color := in.Color
+	if color == "" {
+		color = d.Color
+	}
+	d.Name, d.Description, d.Color, d.SortOrder = name, strings.TrimSpace(in.Description), color, in.SortOrder
+	return d, s.repo.SaveDomain(ctx, d)
+}
+
+func (s *service) DeleteUserDomain(ctx context.Context, userID, id uint64) error {
+	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		d, err := s.repo.FindDomain(ctx, id)
+		if err != nil {
+			return err
+		}
+		if d.OwnerUserID == nil || *d.OwnerUserID != userID {
+			return ErrNotDomainOwner
+		}
+		_, total, err := s.repo.ListPoints(ctx, PointFilter{DomainID: id}, httpx.PageQuery{PageSize: 1})
+		if err != nil {
+			return err
+		}
+		if total > 0 {
+			return ErrDomainNotEmpty
+		}
+		return s.repo.DeleteDomain(ctx, id)
+	})
+}
+
+func (s *service) CreateUserPoint(ctx context.Context, userID uint64, in PointInput) (*Point, error) {
+	d, err := s.repo.FindDomain(ctx, in.DomainID)
+	if err != nil {
+		return nil, err
+	}
+	if d.OwnerUserID != nil && *d.OwnerUserID != 0 && *d.OwnerUserID != userID {
+		return nil, ErrNotDomainOwner
+	}
+	return s.CreatePoint(ctx, userID, in)
+}
+
+func (s *service) UpdateUserPoint(ctx context.Context, userID, id uint64, in PointInput) (*Point, error) {
+	cur, err := s.repo.FindPoint(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.repo.FindDomain(ctx, cur.DomainID)
+	if err != nil {
+		return nil, err
+	}
+	if cur.CreatedBy != userID && (d.OwnerUserID == nil || *d.OwnerUserID != userID) {
+		return nil, ErrNotDomainOwner
+	}
+	return s.UpdatePoint(ctx, id, in)
+}
+
+func (s *service) DeleteUserPoint(ctx context.Context, userID, id uint64) error {
+	cur, err := s.repo.FindPoint(ctx, id)
+	if err != nil {
+		return err
+	}
+	d, err := s.repo.FindDomain(ctx, cur.DomainID)
+	if err != nil {
+		return err
+	}
+	if cur.CreatedBy != userID && (d.OwnerUserID == nil || *d.OwnerUserID != userID) {
+		return ErrNotDomainOwner
+	}
+	return s.DeletePoint(ctx, id)
+}
+
+type subjectPreset struct {
+	Name        string
+	Description string
+	Color       string
+	Points      []struct {
+		Name       string
+		Summary    string
+		Difficulty int
+		Tags       []string
+	}
+}
+
+var presetTemplates = map[string][]subjectPreset{
+	"child_k12": {
+		{
+			Name: "英语 (少儿)", Description: "英语词汇、听力口语、自然拼读与分级阅读", Color: "#0ea5e9",
+			Points: []struct {
+				Name       string
+				Summary    string
+				Difficulty int
+				Tags       []string
+			}{
+				{Name: "自然拼读与基础词汇", Summary: "掌握常见字母组合发音与日常高频词", Difficulty: 1, Tags: []string{"英语", "词汇"}},
+				{Name: "少儿英语听力与口语", Summary: "日常对话、故事听力与跟读表达", Difficulty: 2, Tags: []string{"英语", "听力"}},
+				{Name: "英文绘本与分级阅读", Summary: "培养阅读习惯与基础句型理解", Difficulty: 2, Tags: []string{"英语", "阅读"}},
+			},
+		},
+		{
+			Name: "数学 (少儿)", Description: "数感计算、几何图形与数学逻辑思维", Color: "#f59e0b",
+			Points: []struct {
+				Name       string
+				Summary    string
+				Difficulty int
+				Tags       []string
+			}{
+				{Name: "四则运算与数感训练", Summary: "心算、巧算与数量关系理解", Difficulty: 1, Tags: []string{"数学", "计算"}},
+				{Name: "几何图形与空间想象", Summary: "平面与立体图形认知、周长与面积", Difficulty: 2, Tags: []string{"数学", "几何"}},
+				{Name: "应用题与逻辑推理", Summary: "画图分析法、找规律与数学建模启蒙", Difficulty: 3, Tags: []string{"数学", "思维"}},
+			},
+		},
+		{
+			Name: "语文 (少儿)", Description: "识字写字、古诗文背诵、阅读理解与看图写话/作文", Color: "#ef4444",
+			Points: []struct {
+				Name       string
+				Summary    string
+				Difficulty int
+				Tags       []string
+			}{
+				{Name: "汉字词汇与成语积累", Summary: "字音字形、近反义词与常用成语", Difficulty: 1, Tags: []string{"语文", "基础"}},
+				{Name: "古诗词与经典诵读", Summary: "必背古诗文理解、背诵与文化常识", Difficulty: 2, Tags: []string{"语文", "古诗"}},
+				{Name: "阅读理解与写作表达", Summary: "段落大意提炼、观察日记与作文结构", Difficulty: 3, Tags: []string{"语文", "写作"}},
+			},
+		},
+	},
+	"adult_career": {
+		{
+			Name: "工作与专业领域", Description: "核心业务架构、项目复盘与工程实践", Color: "#0f766e",
+			Points: []struct {
+				Name       string
+				Summary    string
+				Difficulty int
+				Tags       []string
+			}{
+				{Name: "核心业务架构与系统设计", Summary: "梳理核心业务流程、模块边界与稳定性设计", Difficulty: 3, Tags: []string{"工作", "架构"}},
+				{Name: "工程效能与自动化实践", Summary: "代码质量、测试自动化与交付流水线", Difficulty: 2, Tags: []string{"工作", "工程"}},
+				{Name: "项目复盘与技术规划", Summary: "关键问题定位、跨团队协作与方案沉淀", Difficulty: 3, Tags: []string{"工作", "复盘"}},
+			},
+		},
+		{
+			Name: "算法与前沿技术", Description: "算法数据结构、AI/大模型论文精读与底层原理", Color: "#6366f1",
+			Points: []struct {
+				Name       string
+				Summary    string
+				Difficulty int
+				Tags       []string
+			}{
+				{Name: "经典算法与数据结构", Summary: "图论、动态规划与高频工程算法", Difficulty: 3, Tags: []string{"算法", "基础"}},
+				{Name: "前沿论文与技术精读", Summary: "arXiv 最新论文跟踪与核心思想提炼", Difficulty: 4, Tags: []string{"算法", "论文"}},
+			},
+		},
+		{
+			Name: "职场与专业英语", Description: "BBC/外刊听力、技术文档读写与商务沟通", Color: "#0284c7",
+			Points: []struct {
+				Name       string
+				Summary    string
+				Difficulty int
+				Tags       []string
+			}{
+				{Name: "BBC 英语新闻听力", Summary: "6 Minute English 精听、连读识别与速记", Difficulty: 2, Tags: []string{"英语", "听力"}},
+				{Name: "英文技术文档与论文阅读", Summary: "快速抓取长难句主干与专业术语积累", Difficulty: 2, Tags: []string{"英语", "阅读"}},
+				{Name: "商务英语写作与会议表达", Summary: "邮件撰写、技术演讲与跨文化沟通", Difficulty: 3, Tags: []string{"英语", "口语"}},
+			},
+		},
+	},
+}
+
+func (s *service) ApplyTemplate(ctx context.Context, userID uint64, templateCode string) ([]DomainDTO, error) {
+	presets, ok := presetTemplates[strings.TrimSpace(templateCode)]
+	if !ok {
+		return nil, ErrUnknownTemplate
+	}
+	var createdIDs []uint64
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		for idx, preset := range presets {
+			d, err := s.repo.FindDomainByOwnerAndName(ctx, &userID, preset.Name)
+			if err != nil {
+				if !errors.Is(err, ErrDomainNotFound) {
+					return err
+				}
+				d = &Domain{
+					OwnerUserID: &userID,
+					Name:        preset.Name,
+					Description: preset.Description,
+					Color:       preset.Color,
+					SortOrder:   idx + 1,
+				}
+				if err := s.repo.CreateDomain(ctx, d); err != nil {
+					return err
+				}
+			}
+			createdIDs = append(createdIDs, d.ID)
+			for _, pt := range preset.Points {
+				if _, err := s.repo.FindPointByName(ctx, d.ID, pt.Name); errors.Is(err, ErrPointNotFound) {
+					np := &Point{
+						DomainID:   d.ID,
+						Name:       pt.Name,
+						Summary:    pt.Summary,
+						Difficulty: pt.Difficulty,
+						Tags:       JoinTags(pt.Tags),
+						CreatedBy:  userID,
+					}
+					if err := s.repo.CreatePoint(ctx, np); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	_ = createdIDs
+	return s.ListDomainsForUser(ctx, userID)
+}
+
 // ---- points ----
 
 func (s *service) ListPoints(ctx context.Context, q PointQuery) ([]Point, int64, error) {
 	return s.repo.ListPoints(ctx, PointFilter{
-		DomainID: q.DomainID, ParentID: q.ParentID, Keyword: strings.TrimSpace(q.Keyword), Tag: strings.TrimSpace(q.Tag),
+		DomainID: q.DomainID, DomainIDs: q.DomainIDs, ParentID: q.ParentID, Keyword: strings.TrimSpace(q.Keyword), Tag: strings.TrimSpace(q.Tag),
 	}, q.PageQuery)
 }
 

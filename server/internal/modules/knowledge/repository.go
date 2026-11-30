@@ -13,10 +13,11 @@ import (
 
 // PointFilter narrows point listings.
 type PointFilter struct {
-	DomainID uint64
-	ParentID *uint64
-	Keyword  string
-	Tag      string
+	DomainID  uint64
+	DomainIDs []uint64
+	ParentID  *uint64
+	Keyword   string
+	Tag       string
 }
 
 // RelationFilter narrows relation listings.
@@ -33,7 +34,9 @@ type Repository interface {
 	DeleteDomain(ctx context.Context, id uint64) error
 	FindDomain(ctx context.Context, id uint64) (*Domain, error)
 	FindDomainByName(ctx context.Context, name string) (*Domain, error)
+	FindDomainByOwnerAndName(ctx context.Context, ownerUserID *uint64, name string) (*Domain, error)
 	ListDomains(ctx context.Context) ([]Domain, error)
+	ListDomainsForUser(ctx context.Context, userID uint64) ([]Domain, error)
 	CountPointsByDomain(ctx context.Context) (map[uint64]int64, error)
 
 	// Points
@@ -110,8 +113,18 @@ func (r *gormRepository) FindDomain(ctx context.Context, id uint64) (*Domain, er
 }
 
 func (r *gormRepository) FindDomainByName(ctx context.Context, name string) (*Domain, error) {
+	return r.FindDomainByOwnerAndName(ctx, nil, name)
+}
+
+func (r *gormRepository) FindDomainByOwnerAndName(ctx context.Context, ownerUserID *uint64, name string) (*Domain, error) {
 	var d Domain
-	if err := r.conn(ctx).Where("name = ?", name).First(&d).Error; err != nil {
+	q := r.conn(ctx).Where("name = ?", name)
+	if ownerUserID == nil || *ownerUserID == 0 {
+		q = q.Where("owner_user_id IS NULL OR owner_user_id = 0")
+	} else {
+		q = q.Where("owner_user_id = ?", *ownerUserID)
+	}
+	if err := q.First(&d).Error; err != nil {
 		return nil, mapNotFound(err, ErrDomainNotFound)
 	}
 	return &d, nil
@@ -120,6 +133,16 @@ func (r *gormRepository) FindDomainByName(ctx context.Context, name string) (*Do
 func (r *gormRepository) ListDomains(ctx context.Context) ([]Domain, error) {
 	var ds []Domain
 	err := r.conn(ctx).Order("sort_order ASC, id ASC").Find(&ds).Error
+	return ds, err
+}
+
+func (r *gormRepository) ListDomainsForUser(ctx context.Context, userID uint64) ([]Domain, error) {
+	var ds []Domain
+	q := r.conn(ctx)
+	if userID != 0 {
+		q = q.Where("owner_user_id IS NULL OR owner_user_id = 0 OR owner_user_id = ?", userID)
+	}
+	err := q.Order("sort_order ASC, id ASC").Find(&ds).Error
 	return ds, err
 }
 
@@ -172,6 +195,8 @@ func (r *gormRepository) pointScope(ctx context.Context, f PointFilter) *gorm.DB
 	q := r.conn(ctx).Model(&Point{})
 	if f.DomainID != 0 {
 		q = q.Where("domain_id = ?", f.DomainID)
+	} else if len(f.DomainIDs) > 0 {
+		q = q.Where("domain_id IN ?", f.DomainIDs)
 	}
 	if f.ParentID != nil {
 		q = q.Where("parent_id = ?", *f.ParentID)

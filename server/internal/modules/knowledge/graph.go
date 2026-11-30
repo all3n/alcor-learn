@@ -58,9 +58,9 @@ func NewGraphService(repo Repository, mastery MasteryProvider) *GraphService {
 	return &GraphService{repo: repo, mastery: mastery}
 }
 
-// Build returns the graph for domainID (0 = all), overlaid with userID's mastery.
+// Build returns the graph for domainID (0 = all visible to userID), overlaid with userID's mastery.
 func (g *GraphService) Build(ctx context.Context, userID, domainID uint64) (*Graph, error) {
-	domains, err := g.repo.ListDomains(ctx)
+	domains, err := g.repo.ListDomainsForUser(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -79,14 +79,19 @@ func (g *GraphService) Build(ctx context.Context, userID, domainID uint64) (*Gra
 		}
 	}
 
+	visibleDomain := make(map[uint64]bool, len(domains))
 	out := &Graph{Nodes: []GraphNode{}, Links: []GraphLink{}, Categories: []GraphCategory{}}
 	for _, d := range domains {
 		if domainID == 0 || d.ID == domainID {
+			visibleDomain[d.ID] = true
 			out.Categories = append(out.Categories, GraphCategory{ID: d.ID, Name: d.Name, Color: d.Color})
 		}
 	}
 	inGraph := make(map[uint64]bool, len(points))
 	for _, p := range points {
+		if !visibleDomain[p.DomainID] {
+			continue
+		}
 		inGraph[p.ID] = true
 		node := GraphNode{ID: p.ID, Name: p.Name, DomainID: p.DomainID, ParentID: p.ParentID, Difficulty: p.Difficulty}
 		if sc, ok := scores[p.ID]; ok {

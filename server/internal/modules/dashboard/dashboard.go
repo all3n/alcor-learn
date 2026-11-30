@@ -22,7 +22,7 @@ import (
 // Ports — the narrow slices of other modules this one reads.
 type (
 	KnowledgeReader interface {
-		ListDomains(ctx context.Context) ([]knowledge.DomainDTO, error)
+		ListDomainsForUser(ctx context.Context, userID uint64) ([]knowledge.DomainDTO, error)
 		PointDomains(ctx context.Context) (map[uint64]uint64, error)
 		Stats(ctx context.Context) (knowledge.Stats, error)
 	}
@@ -95,9 +95,15 @@ const (
 
 // Overview builds the personal overview for userID.
 func (s *Service) Overview(ctx context.Context, userID uint64) (*Overview, error) {
-	domains, err := s.knowledge.ListDomains(ctx)
+	domains, err := s.knowledge.ListDomainsForUser(ctx, userID)
 	if err != nil {
 		return nil, err
+	}
+	visibleDomain := make(map[uint64]bool, len(domains))
+	var totalVisiblePoints int64
+	for _, d := range domains {
+		visibleDomain[d.ID] = true
+		totalVisiblePoints += d.PointCount
 	}
 	pointDomain, err := s.knowledge.PointDomains(ctx)
 	if err != nil {
@@ -117,7 +123,7 @@ func (s *Service) Overview(ctx context.Context, userID uint64) (*Overview, error
 	}
 
 	ov := &Overview{
-		TotalPoints:       int64(len(pointDomain)),
+		TotalPoints:       totalVisiblePoints,
 		LevelDistribution: map[proficiency.Level]int{},
 		Learning:          summary,
 		RecentLogs:        recent,
@@ -136,8 +142,8 @@ func (s *Service) Overview(ctx context.Context, userID uint64) (*Overview, error
 	var due []mastery.DTO
 	for _, st := range states {
 		d, ok := pointDomain[st.PointID]
-		if !ok {
-			continue // point deleted concurrently
+		if !ok || !visibleDomain[d] {
+			continue // point deleted or not in user's visible domains
 		}
 		ov.TrackedPoints++
 		total += st.EffectiveScore
