@@ -318,6 +318,7 @@ func InterpolateSecrets(raw []byte, secrets map[string]string) ([]byte, error) {
 		return nil, errors.New("invalid YAML configuration")
 	}
 	var missing []string
+	invalidKey := false
 	seenMissing := map[string]bool{}
 	replace := func(match []byte) []byte {
 		sub := envPlaceholderPattern.FindSubmatch(match)
@@ -341,6 +342,15 @@ func InterpolateSecrets(raw []byte, secrets map[string]string) ([]byte, error) {
 	}
 	var walk func(*yaml.Node)
 	walk = func(node *yaml.Node) {
+		if node.Kind == yaml.MappingNode {
+			for index := 0; index < len(node.Content); index += 2 {
+				if envPlaceholderPattern.MatchString(node.Content[index].Value) {
+					invalidKey = true
+				}
+				walk(node.Content[index+1])
+			}
+			return
+		}
 		if node.Kind == yaml.ScalarNode && node.Tag == "!!str" {
 			node.Value = string(envPlaceholderPattern.ReplaceAllFunc([]byte(node.Value), replace))
 		}
@@ -349,6 +359,9 @@ func InterpolateSecrets(raw []byte, secrets map[string]string) ([]byte, error) {
 		}
 	}
 	walk(&document)
+	if invalidKey {
+		return nil, errors.New("secret placeholders are only allowed in configuration values")
+	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("missing required secret or environment variable: %s", strings.Join(missing, ", "))
 	}

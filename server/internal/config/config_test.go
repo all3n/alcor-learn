@@ -58,6 +58,9 @@ func TestSecretsAreLiteralYAMLValuesAndErrorsAreSafe(t *testing.T) {
 	_, err = Load(path)
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "token")
+	_, err = InterpolateSecrets([]byte("'${env:FIXTURE_LITERAL_KEY}': value\n"), nil)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "token")
 }
 
 func TestDefaultUserConfigDiscoveryAndSecretFallback(t *testing.T) {
