@@ -16,15 +16,26 @@ const (
 	RoleLearner = "learner"
 )
 
-// Principal is the authenticated caller.
+// Principal is the authenticated caller (with optional Act-As perspective).
 type Principal struct {
-	UserID   uint64 `json:"user_id"`
-	Username string `json:"username"`
-	Role     string `json:"role"`
+	UserID          uint64 `json:"user_id"`           // Effective user ID (self or switched child user)
+	ActorID         uint64 `json:"actor_id"`          // Actual logged-in user ID
+	Username        string `json:"username"`          // Effective username
+	ActorUsername   string `json:"actor_username"`    // Actual logged-in username
+	Role            string `json:"role"`              // Actual logged-in user's role
+	ActAsPermission string `json:"act_as_permission"` // "self", "guardian", "viewer", or "admin"
 }
 
-// IsAdmin reports whether the principal has the admin role.
+// IsAdmin reports whether the authenticated actor has the admin role.
 func (p Principal) IsAdmin() bool { return p.Role == RoleAdmin }
+
+// IsActingAs reports whether the caller is viewing/operating as a linked user.
+func (p Principal) IsActingAs() bool { return p.ActorID != 0 && p.UserID != p.ActorID }
+
+// CanWrite reports whether the caller can mutate data in the current perspective.
+func (p Principal) CanWrite() bool {
+	return p.ActAsPermission == "" || p.ActAsPermission == "self" || p.ActAsPermission == "guardian" || p.ActAsPermission == "admin"
+}
 
 type claims struct {
 	Username string `json:"usr"`
@@ -83,7 +94,7 @@ func (m *TokenManager) Parse(token string) (Principal, error) {
 	if err != nil || id == 0 {
 		return Principal{}, ErrInvalidToken
 	}
-	return Principal{UserID: id, Username: c.Username, Role: c.Role}, nil
+	return Principal{UserID: id, ActorID: id, Username: c.Username, ActorUsername: c.Username, Role: c.Role, ActAsPermission: "self"}, nil
 }
 
 // HashPassword returns a bcrypt hash.

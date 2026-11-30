@@ -16,7 +16,7 @@ func TestIssueAndParse(t *testing.T) {
 
 	p, err := m.Parse(tok)
 	require.NoError(t, err)
-	assert.Equal(t, Principal{UserID: 7, Username: "alice", Role: RoleAdmin}, p)
+	assert.Equal(t, Principal{UserID: 7, ActorID: 7, Username: "alice", ActorUsername: "alice", Role: RoleAdmin, ActAsPermission: "self"}, p)
 }
 
 func TestParseRejectsExpiredAndForged(t *testing.T) {
