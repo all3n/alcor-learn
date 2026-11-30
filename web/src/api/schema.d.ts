@@ -868,6 +868,9 @@ export interface components {
             approved?: boolean;
             digest?: string;
             health?: string;
+            config_schema?: {
+                [key: string]: unknown;
+            };
         };
         PluginOperation: {
             /** Format: int64 */

@@ -440,7 +440,7 @@ func (s *service) dto(ctx context.Context, installation Installation) (Installat
 	if err != nil {
 		return InstallationDTO{}, err
 	}
-	return InstallationDTO{Installation: installation, Name: manifest.Name, Capabilities: manifest.Capabilities, Permissions: manifest.Permissions, Approved: permission.Approved, Digest: record.Digest, Health: record.Health}, nil
+	return InstallationDTO{Installation: installation, Name: manifest.Name, Capabilities: manifest.Capabilities, Permissions: manifest.Permissions, Approved: permission.Approved, Digest: record.Digest, Health: record.Health, ConfigSchema: manifest.ConfigSchema}, nil
 }
 
 func completedOperation(id, action, from, to string, now time.Time) *Operation {

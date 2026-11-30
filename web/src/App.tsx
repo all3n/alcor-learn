@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import { App as AntApp, Avatar, Button, Drawer, Dropdown, Layout, Menu, Spin, Typography } from 'antd'
 import {
   ApartmentOutlined, BarChartOutlined, BookOutlined, DatabaseOutlined, LogoutOutlined,
-  MenuFoldOutlined, MenuUnfoldOutlined, ReadOutlined, TeamOutlined, UserOutlined,
+  MenuFoldOutlined, MenuUnfoldOutlined, ReadOutlined, TeamOutlined, UserOutlined, ApiOutlined, CloudOutlined,
 } from '@ant-design/icons'
 import { useAuth } from './auth'
 
@@ -16,6 +16,10 @@ const MasteryPage = lazy(() => pages().then((module) => ({ default: module.Maste
 const AdminOverviewPage = lazy(() => pages().then((module) => ({ default: module.AdminOverviewPage })))
 const AdminUsersPage = lazy(() => pages().then((module) => ({ default: module.AdminUsersPage })))
 const AdminKnowledgePage = lazy(() => pages().then((module) => ({ default: module.AdminKnowledgePage })))
+const extensions = () => import('./extensions')
+const ContentDiscoveryPage = lazy(() => extensions().then((module) => ({ default: module.ContentDiscoveryPage })))
+const AdminPluginsPage = lazy(() => extensions().then((module) => ({ default: module.AdminPluginsPage })))
+const AdminContentPage = lazy(() => extensions().then((module) => ({ default: module.AdminContentPage })))
 
 const { Header, Sider, Content } = Layout
 
@@ -31,11 +35,14 @@ function ProtectedApp() {
     { key: '/graph', icon: <ApartmentOutlined />, label: '知识图谱' },
     { key: '/learning', icon: <BookOutlined />, label: '学习记录' },
     { key: '/mastery', icon: <ReadOutlined />, label: '掌握度' },
+    { key: '/content', icon: <CloudOutlined />, label: '内容发现' },
     ...(user?.role === 'admin' ? [
       { type: 'divider' as const },
       { key: '/admin', icon: <DatabaseOutlined />, label: '后台概览' },
       { key: '/admin/users', icon: <TeamOutlined />, label: '用户管理' },
       { key: '/admin/knowledge', icon: <ApartmentOutlined />, label: '知识库管理' },
+      { key: '/admin/plugins', icon: <ApiOutlined />, label: '插件管理' },
+      { key: '/admin/content', icon: <CloudOutlined />, label: '内容渠道' },
     ] : []),
   ]
   const menu = <Menu mode="inline" selectedKeys={[location.pathname]} items={items} onClick={({ key }) => { navigate(key); setMobileOpen(false) }} />
@@ -63,10 +70,13 @@ function ProtectedApp() {
             <Route path="/graph" element={<GraphPage />} />
             <Route path="/learning" element={<LearningPage />} />
             <Route path="/mastery" element={<MasteryPage />} />
+            <Route path="/content" element={<ContentDiscoveryPage />} />
             {user?.role === 'admin' && <>
               <Route path="/admin" element={<AdminOverviewPage />} />
               <Route path="/admin/users" element={<AdminUsersPage />} />
               <Route path="/admin/knowledge" element={<AdminKnowledgePage />} />
+              <Route path="/admin/plugins" element={<AdminPluginsPage />} />
+              <Route path="/admin/content" element={<AdminContentPage />} />
             </>}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

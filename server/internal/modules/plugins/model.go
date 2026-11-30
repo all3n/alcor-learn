@@ -1,5 +1,7 @@
 package plugins
 
+import "encoding/json"
+
 import "time"
 
 const (
@@ -61,10 +63,11 @@ func (Operation) TableName() string { return "plugin_operations" }
 
 type InstallationDTO struct {
 	Installation
-	Name         string       `json:"name"`
-	Capabilities []Capability `json:"capabilities"`
-	Permissions  Permissions  `json:"permissions"`
-	Approved     bool         `json:"approved"`
-	Digest       string       `json:"digest"`
-	Health       string       `json:"health"`
+	Name         string          `json:"name"`
+	Capabilities []Capability    `json:"capabilities"`
+	Permissions  Permissions     `json:"permissions"`
+	Approved     bool            `json:"approved"`
+	Digest       string          `json:"digest"`
+	Health       string          `json:"health"`
+	ConfigSchema json.RawMessage `json:"config_schema"`
 }

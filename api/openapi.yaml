@@ -591,6 +591,7 @@ components:
         approved: { type: boolean }
         digest: { type: string }
         health: { type: string }
+        config_schema: { type: object, additionalProperties: true }
     PluginOperation:
       type: object
       properties:

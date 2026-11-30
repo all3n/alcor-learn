@@ -12,6 +12,11 @@ export type Mastery = Schema['Mastery']
 export type Overview = Schema['Overview']
 export type AdminStats = Schema['AdminStats']
 export type TokenResponse = Schema['TokenResponse']
+export type PluginInstallation = Schema['PluginInstallation']
+export type PluginOperation = Schema['PluginOperation']
+export type ContentChannel = Schema['ContentChannel']
+export type ContentItem = Schema['ContentItem']
+export type ContentSyncRun = Schema['ContentSyncRun']
 
 export type Page<T> = { items: T[]; total: number; page: number; page_size: number }
 
@@ -95,4 +100,22 @@ export const api = {
   relations: () => request<Relation[]>('/knowledge/relations'),
   createRelation: (body: Record<string, unknown>) => request<Relation>('/admin/knowledge/relations', { method: 'POST', body: JSON.stringify(body) }),
   deleteRelation: (id: number) => request<void>(`/admin/knowledge/relations/${id}`, { method: 'DELETE' }),
+  contentChannels: (admin = false) => request<ContentChannel[]>(`${admin ? '/admin' : ''}/content/channels`),
+  contentItems: (query: Record<string, unknown> = {}) => request<Page<ContentItem>>('/content/items', { query }),
+  contentItem: (id: number) => request<ContentItem>(`/content/items/${id}`),
+  createLogFromContent: (id: number, body: Record<string, unknown>) => request<LearningLog>(`/content/items/${id}/create-log`, { method: 'POST', body: JSON.stringify(body) }),
+  createContentChannel: (body: Record<string, unknown>) => request<ContentChannel>('/admin/content/channels', { method: 'POST', body: JSON.stringify(body) }),
+  updateContentChannel: (id: number, body: Record<string, unknown>) => request<ContentChannel>(`/admin/content/channels/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteContentChannel: (id: number) => request<void>(`/admin/content/channels/${id}`, { method: 'DELETE' }),
+  syncContentChannel: (id: number) => request<{ accepted: boolean }>(`/admin/content/channels/${id}/sync`, { method: 'POST' }),
+  contentSyncRuns: (channelId?: number) => request<ContentSyncRun[]>('/admin/content/sync-runs', { query: { channel_id: channelId } }),
+  plugins: () => request<PluginInstallation[]>('/admin/plugins'),
+  installPlugin: (body: Record<string, unknown>) => request<PluginInstallation>('/admin/plugins/install', { method: 'POST', body: JSON.stringify(body) }),
+  uninstallPlugin: (id: string) => request<void>(`/admin/plugins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  checkPluginUpdates: (id: string) => request<{ available: boolean; update: { version?: string } }>(`/admin/plugins/${encodeURIComponent(id)}/check-updates`, { method: 'POST' }),
+  upgradePlugin: (id: string, body: Record<string, unknown>) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/upgrade`, { method: 'POST', body: JSON.stringify(body) }),
+  rollbackPlugin: (id: string) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/rollback`, { method: 'POST' }),
+  setPluginEnabled: (id: string, enabled: boolean) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' }),
+  setPluginPolicy: (id: string, policy: string) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/policy`, { method: 'PUT', body: JSON.stringify({ policy }) }),
+  pluginOperations: (id: string) => request<PluginOperation[]>(`/admin/plugins/${encodeURIComponent(id)}/operations`),
 }
