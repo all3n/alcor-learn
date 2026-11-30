@@ -22,6 +22,7 @@ tags:
   - { name: family, description: 家庭/子账号与分享授权 }
   - { name: users, description: 用户管理（后台） }
   - { name: knowledge, description: 知识领域、知识点、关系与图谱 }
+  - { name: language, description: 多语种学习与语言能力衡量指标 }
   - { name: learning, description: 学习记录 }
   - { name: mastery, description: 掌握度评估 }
   - { name: dashboard, description: 概览与统计 }
@@ -439,6 +440,168 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Graph" } } }
+
+  # ---------------- language ----------------
+  /language/overview:
+    get:
+      tags: [language]
+      operationId: getLanguageOverview
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/LanguageSummary" } } } }
+  /language/profiles:
+    post:
+      tags: [language]
+      operationId: createLanguageProfile
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageProfileInput" } } } }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageSummary" } } }
+  /language/profiles/{code}:
+    parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+    put:
+      tags: [language]
+      operationId: updateLanguageProfile
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageProfileInput" } } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageSummary" } } }
+    delete:
+      tags: [language]
+      operationId: deleteLanguageProfile
+      responses:
+        "204": { description: Deleted }
+  /language/templates/apply:
+    post:
+      tags: [language]
+      operationId: applyLanguageTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template]
+              properties:
+                template: { type: string, enum: [en_kid, en_adult, ru_foundation] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageSummary" } } }
+  /language/vocab:
+    get:
+      tags: [language]
+      operationId: listLanguageVocab
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: language_code, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [new, learning, familiar, mastered] } }
+        - { name: topic, in: query, schema: { type: string } }
+        - { name: keyword, in: query, schema: { type: string } }
+        - { name: due_only, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/LanguageVocabPageResponse" } } }
+    post:
+      tags: [language]
+      operationId: createLanguageVocab
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageVocabInput" } } } }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageVocabItem" } } }
+  /language/vocab/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [language]
+      operationId: updateLanguageVocab
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageVocabInput" } } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageVocabItem" } } }
+    delete:
+      tags: [language]
+      operationId: deleteLanguageVocab
+      responses:
+        "204": { description: Deleted }
+  /language/vocab/{id}/review:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      tags: [language]
+      operationId: reviewLanguageVocab
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [known, fuzzy, forgot] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageVocabItem" } } }
+  /language/grammar:
+    get:
+      tags: [language]
+      operationId: listLanguageGrammar
+      parameters:
+        - { name: language_code, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/LanguageGrammarTopic" } } } }
+    post:
+      tags: [language]
+      operationId: createLanguageGrammar
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageGrammarInput" } } } }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageGrammarTopic" } } }
+  /language/grammar/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [language]
+      operationId: updateLanguageGrammar
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageGrammarInput" } } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageGrammarTopic" } } }
+    delete:
+      tags: [language]
+      operationId: deleteLanguageGrammar
+      responses:
+        "204": { description: Deleted }
 
   # ---------------- learning ----------------
   /learning/logs:
@@ -1020,6 +1183,134 @@ components:
         learning_goal: { type: string, maxLength: 512 }
         focus_domain_ids: { type: array, items: { type: integer, format: int64 } }
         focus_topics: { type: array, items: { type: string } }
+
+    # ---- language ----
+    LanguageProfile:
+      type: object
+      required: [id, user_id, language_code, language_name, current_level, target_level, base_vocab_size, target_vocab_size, listening_score, speaking_score, reading_score, writing_score, immersion_minutes, notes, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        language_code: { type: string }
+        language_name: { type: string }
+        current_level: { type: string }
+        target_level: { type: string }
+        base_vocab_size: { type: integer }
+        target_vocab_size: { type: integer }
+        listening_score: { type: number }
+        speaking_score: { type: number }
+        reading_score: { type: number }
+        writing_score: { type: number }
+        immersion_minutes: { type: integer }
+        notes: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    LanguageProfileInput:
+      type: object
+      properties:
+        language_code: { type: string }
+        language_name: { type: string }
+        current_level: { type: string }
+        target_level: { type: string }
+        base_vocab_size: { type: integer }
+        target_vocab_size: { type: integer }
+        listening_score: { type: number }
+        speaking_score: { type: number }
+        reading_score: { type: number }
+        writing_score: { type: number }
+        immersion_minutes: { type: integer }
+        notes: { type: string }
+        template: { type: string }
+    LanguageMetrics:
+      type: object
+      required: [tracked_vocab_total, new_vocab_count, learning_vocab_count, familiar_vocab_count, mastered_vocab_count, due_vocab_count, effective_vocab_size, vocab_progress_pct, grammar_total, grammar_mastered, avg_grammar_score, overall_proficiency]
+      properties:
+        tracked_vocab_total: { type: integer }
+        new_vocab_count: { type: integer }
+        learning_vocab_count: { type: integer }
+        familiar_vocab_count: { type: integer }
+        mastered_vocab_count: { type: integer }
+        due_vocab_count: { type: integer }
+        effective_vocab_size: { type: integer }
+        vocab_progress_pct: { type: number }
+        grammar_total: { type: integer }
+        grammar_mastered: { type: integer }
+        avg_grammar_score: { type: number }
+        overall_proficiency: { type: number }
+    LanguageSummary:
+      type: object
+      required: [profile, metrics]
+      properties:
+        profile: { $ref: "#/components/schemas/LanguageProfile" }
+        metrics: { $ref: "#/components/schemas/LanguageMetrics" }
+    LanguageVocabItem:
+      type: object
+      required: [id, language_code, term, phonetic, part_of_speech, meaning, example, topic, status, proficiency, review_count, due, last_reviewed_at, next_review_at, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        language_code: { type: string }
+        term: { type: string }
+        phonetic: { type: string }
+        part_of_speech: { type: string }
+        meaning: { type: string }
+        example: { type: string }
+        topic: { type: string }
+        status: { type: string, enum: [new, learning, familiar, mastered] }
+        proficiency: { type: number }
+        review_count: { type: integer }
+        due: { type: boolean }
+        last_reviewed_at: { type: string, format: date-time, nullable: true }
+        next_review_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    LanguageVocabInput:
+      type: object
+      required: [language_code, term, meaning]
+      properties:
+        language_code: { type: string }
+        term: { type: string }
+        phonetic: { type: string }
+        part_of_speech: { type: string }
+        meaning: { type: string }
+        example: { type: string }
+        topic: { type: string }
+        status: { type: string, enum: [new, learning, familiar, mastered] }
+        proficiency: { type: number }
+    LanguageVocabPageResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          allOf:
+            - $ref: "#/components/schemas/PageMeta"
+            - { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/LanguageVocabItem" } } } }
+    LanguageGrammarTopic:
+      type: object
+      required: [id, language_code, category, title, summary, example_note, difficulty, mastery_score, review_count, last_practiced_at, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        language_code: { type: string }
+        category: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        example_note: { type: string }
+        difficulty: { type: integer }
+        mastery_score: { type: number }
+        review_count: { type: integer }
+        last_practiced_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    LanguageGrammarInput:
+      type: object
+      required: [language_code, category, title]
+      properties:
+        language_code: { type: string }
+        category: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        example_note: { type: string }
+        difficulty: { type: integer }
+        mastery_score: { type: number }
 
     # ---- knowledge ----
     Domain:

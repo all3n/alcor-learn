@@ -415,4 +415,38 @@ func TestFamilySharingPerspectiveAndCustomSubjectsAPI(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, h.doActAs("PUT", "/auth/profile", grandpa, child.ID, map[string]any{
 		"display_name": "被篡改",
 	}).Status)
+
+	// 6. Language learning (English & Russian) with family perspective isolation.
+	r = h.do("POST", "/language/templates/apply", mom, map[string]any{"template": "en_adult"})
+	require.Equal(t, http.StatusOK, r.Status, r.Error)
+	r = h.do("POST", "/language/templates/apply", mom, map[string]any{"template": "ru_foundation"})
+	require.Equal(t, http.StatusOK, r.Status, r.Error)
+
+	momLangs := decode[[]struct {
+		Profile struct {
+			LanguageCode string `json:"language_code"`
+		} `json:"profile"`
+		Metrics struct {
+			EffectiveVocabSize int     `json:"effective_vocab_size"`
+			GrammarTotal       int     `json:"grammar_total"`
+			AvgGrammarScore    float64 `json:"avg_grammar_score"`
+		} `json:"metrics"`
+	}](t, h.do("GET", "/language/overview", mom, nil))
+	assert.Len(t, momLangs, 2)
+
+	// Child perspective initializes en_kid template
+	r = h.doActAs("POST", "/language/templates/apply", mom, child.ID, map[string]any{"template": "en_kid"})
+	require.Equal(t, http.StatusOK, r.Status, r.Error)
+	childLangs := decode[[]struct {
+		Profile struct {
+			LanguageCode string `json:"language_code"`
+		} `json:"profile"`
+	}](t, h.doActAs("GET", "/language/overview", grandpa, child.ID, nil))
+	assert.Len(t, childLangs, 1)
+	assert.Equal(t, "en", childLangs[0].Profile.LanguageCode)
+
+	// Viewer (grandpa) cannot add vocabulary in child perspective
+	assert.Equal(t, http.StatusForbidden, h.doActAs("POST", "/language/vocab", grandpa, child.ID, map[string]any{
+		"language_code": "en", "term": "forbidden", "meaning": "禁止",
+	}).Status)
 }

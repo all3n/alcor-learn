@@ -21,6 +21,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/modules/content"
 	"github.com/all3n/alcor-learn/server/internal/modules/dashboard"
 	"github.com/all3n/alcor-learn/server/internal/modules/knowledge"
+	"github.com/all3n/alcor-learn/server/internal/modules/language"
 	"github.com/all3n/alcor-learn/server/internal/modules/learning"
 	"github.com/all3n/alcor-learn/server/internal/modules/mastery"
 	"github.com/all3n/alcor-learn/server/internal/modules/plugins"
@@ -34,6 +35,7 @@ import (
 type Services struct {
 	Users     user.Service
 	Knowledge knowledge.Service
+	Language  language.Service
 	Learning  learning.Service
 	Mastery   mastery.Service
 	Plugins   plugins.Service
@@ -61,6 +63,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 	users := user.NewService(user.NewRepository(db), tx)
 	knowledgeRepo := knowledge.NewRepository(db)
 	know := knowledge.NewService(knowledgeRepo, tx)
+	lang := language.NewService(language.NewRepository(db), tx)
 	learn := learning.NewService(learning.NewRepository(db), know, tx, time.Local)
 	mast := mastery.NewService(mastery.NewRepository(db), know, tx)
 	graph := knowledge.NewGraphService(knowledgeRepo, mast)
@@ -82,7 +85,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 
 	a := &App{
 		Config: cfg, DB: db, Logger: logger, Tokens: tokens,
-		Services: Services{Users: users, Knowledge: know, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService},
+		Services: Services{Users: users, Knowledge: know, Language: lang, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService},
 		graph:    graph, dash: dash, contentRunner: contentRunner, pluginUpdater: pluginUpdater,
 	}
 	// Register new modules here.
@@ -90,6 +93,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 		auth.NewModule(users, tokens, auth.Options{AllowRegister: cfg.Auth.AllowRegister}),
 		user.NewModule(users),
 		knowledge.NewModule(know, graph),
+		language.NewModule(lang),
 		learning.NewModule(learn),
 		mastery.NewModule(mast),
 		dashboard.NewModule(dash),

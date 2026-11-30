@@ -589,6 +589,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/language/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLanguageOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createLanguageProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/profiles/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateLanguageProfile"];
+        post?: never;
+        delete: operations["deleteLanguageProfile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/templates/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyLanguageTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/vocab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLanguageVocab"];
+        put?: never;
+        post: operations["createLanguageVocab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/vocab/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateLanguageVocab"];
+        post?: never;
+        delete: operations["deleteLanguageVocab"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/vocab/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewLanguageVocab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/grammar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLanguageGrammar"];
+        put?: never;
+        post: operations["createLanguageGrammar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/grammar/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateLanguageGrammar"];
+        post?: never;
+        delete: operations["deleteLanguageGrammar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/learning/logs": {
         parameters: {
             query?: never;
@@ -1379,6 +1531,129 @@ export interface components {
             learning_goal?: string;
             focus_domain_ids?: number[];
             focus_topics?: string[];
+        };
+        LanguageProfile: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            user_id: number;
+            language_code: string;
+            language_name: string;
+            current_level: string;
+            target_level: string;
+            base_vocab_size: number;
+            target_vocab_size: number;
+            listening_score: number;
+            speaking_score: number;
+            reading_score: number;
+            writing_score: number;
+            immersion_minutes: number;
+            notes: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LanguageProfileInput: {
+            language_code?: string;
+            language_name?: string;
+            current_level?: string;
+            target_level?: string;
+            base_vocab_size?: number;
+            target_vocab_size?: number;
+            listening_score?: number;
+            speaking_score?: number;
+            reading_score?: number;
+            writing_score?: number;
+            immersion_minutes?: number;
+            notes?: string;
+            template?: string;
+        };
+        LanguageMetrics: {
+            tracked_vocab_total: number;
+            new_vocab_count: number;
+            learning_vocab_count: number;
+            familiar_vocab_count: number;
+            mastered_vocab_count: number;
+            due_vocab_count: number;
+            effective_vocab_size: number;
+            vocab_progress_pct: number;
+            grammar_total: number;
+            grammar_mastered: number;
+            avg_grammar_score: number;
+            overall_proficiency: number;
+        };
+        LanguageSummary: {
+            profile: components["schemas"]["LanguageProfile"];
+            metrics: components["schemas"]["LanguageMetrics"];
+        };
+        LanguageVocabItem: {
+            /** Format: int64 */
+            id: number;
+            language_code: string;
+            term: string;
+            phonetic: string;
+            part_of_speech: string;
+            meaning: string;
+            example: string;
+            topic: string;
+            /** @enum {string} */
+            status: "new" | "learning" | "familiar" | "mastered";
+            proficiency: number;
+            review_count: number;
+            due: boolean;
+            /** Format: date-time */
+            last_reviewed_at: string | null;
+            /** Format: date-time */
+            next_review_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LanguageVocabInput: {
+            language_code: string;
+            term: string;
+            phonetic?: string;
+            part_of_speech?: string;
+            meaning: string;
+            example?: string;
+            topic?: string;
+            /** @enum {string} */
+            status?: "new" | "learning" | "familiar" | "mastered";
+            proficiency?: number;
+        };
+        LanguageVocabPageResponse: {
+            data: components["schemas"]["PageMeta"] & {
+                items: components["schemas"]["LanguageVocabItem"][];
+            };
+        };
+        LanguageGrammarTopic: {
+            /** Format: int64 */
+            id: number;
+            language_code: string;
+            category: string;
+            title: string;
+            summary: string;
+            example_note: string;
+            difficulty: number;
+            mastery_score: number;
+            review_count: number;
+            /** Format: date-time */
+            last_practiced_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LanguageGrammarInput: {
+            language_code: string;
+            category: string;
+            title: string;
+            summary?: string;
+            example_note?: string;
+            difficulty?: number;
+            mastery_score?: number;
         };
         Domain: {
             /** Format: int64 */
@@ -2662,6 +2937,363 @@ export interface operations {
                         data: components["schemas"]["Graph"];
                     };
                 };
+            };
+        };
+    };
+    getLanguageOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageSummary"][];
+                    };
+                };
+            };
+        };
+    };
+    createLanguageProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageProfileInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageSummary"];
+                    };
+                };
+            };
+        };
+    };
+    updateLanguageProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageProfileInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageSummary"];
+                    };
+                };
+            };
+        };
+    };
+    deleteLanguageProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    applyLanguageTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    template: "en_kid" | "en_adult" | "ru_foundation";
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageSummary"];
+                    };
+                };
+            };
+        };
+    };
+    listLanguageVocab: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+                language_code?: string;
+                status?: "new" | "learning" | "familiar" | "mastered";
+                topic?: string;
+                keyword?: string;
+                due_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageVocabPageResponse"];
+                };
+            };
+        };
+    };
+    createLanguageVocab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageVocabInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVocabItem"];
+                    };
+                };
+            };
+        };
+    };
+    updateLanguageVocab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageVocabInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVocabItem"];
+                    };
+                };
+            };
+        };
+    };
+    deleteLanguageVocab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reviewLanguageVocab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    outcome: "known" | "fuzzy" | "forgot";
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVocabItem"];
+                    };
+                };
+            };
+        };
+    };
+    listLanguageGrammar: {
+        parameters: {
+            query?: {
+                language_code?: string;
+                category?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageGrammarTopic"][];
+                    };
+                };
+            };
+        };
+    };
+    createLanguageGrammar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageGrammarInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageGrammarTopic"];
+                    };
+                };
+            };
+        };
+    };
+    updateLanguageGrammar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageGrammarInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageGrammarTopic"];
+                    };
+                };
+            };
+        };
+    };
+    deleteLanguageGrammar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
