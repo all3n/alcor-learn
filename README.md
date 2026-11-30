@@ -1,6 +1,8 @@
 # Alcor Learn
 
-个人学习档案、知识图谱与掌握度评估系统。后端使用 Go + Gin + GORM，前端使用 React + Ant Design + ECharts，默认 SQLite，也支持 MySQL 与 PostgreSQL。
+个人学习档案、知识图谱、掌握度评估与外部内容发现系统。后端使用 Go + Gin + GORM，前端使用 React + Ant Design + ECharts，默认 SQLite，也支持 MySQL 与 PostgreSQL。
+
+系统支持内置内容来源和签名 WASM 动态插件。管理员可以从受信任仓库安装、启停、升级和回滚插件，并使用 RSS/Atom、arXiv 或第三方 `source/v1` 插件持续获取学习素材。
 
 ## 本地开发
 
@@ -32,6 +34,42 @@ make build VERSION=v0.1.0
 
 `make build` 将 React 产物嵌入 Go 二进制。生产环境必须通过环境变量覆盖 `ALCOR_AUTH_JWT_SECRET` 和 `ALCOR_BOOTSTRAP_ADMIN_PASSWORD`。
 
+## 内容来源
+
+后台“内容渠道”可以配置：
+
+- `builtin.feed`：公共 HTTPS RSS/Atom 地址，支持音频 enclosure。
+- `builtin.arxiv`：一个或多个 arXiv 分类及可选关键词。
+- 已启用且声明 `source/v1` 能力的动态插件。
+
+每个渠道独立同步和记录失败，默认周期 60 分钟，可配置为 15 分钟至 24 小时。外部请求拒绝私网、loopback、link-local、非 HTTPS 和危险重定向，并限制超时与响应体大小。
+
+## 动态插件
+
+动态插件使用 `wazero` 沙箱，不加载 Go `.so`、原生库或浏览器 JavaScript。插件目录包含：
+
+```text
+manifest.json
+plugin.wasm
+plugin.wasm.sha256
+signature.ed25519
+```
+
+`manifest.json` 声明插件 ID、语义版本、宿主兼容范围、`alcor-json-v1` ABI、能力、JSON Schema 配置、权限和资源预算。宿主使用配置的 Ed25519 公钥验证签名，插件默认没有文件系统、进程、环境变量或任意网络权限。
+
+在 `config.example.yaml` 的 `plugins.trusted_keys` 配置发布者公钥，在 `plugins.registries` 配置受信任 HTTPS 仓库。自动更新默认是 `manual`；管理员可为单个插件选择 `patch` 或 `minor`，主版本不会自动升级，权限扩大时新版本不会自动激活。
+
+常用 CLI：
+
+```bash
+./bin/alcor plugin list
+./bin/alcor plugin install ./plugin-package --approve
+./bin/alcor plugin install-registry official org.example.source 1.2.0 --approve
+./bin/alcor plugin check-update org.example.source
+./bin/alcor plugin rollback org.example.source
+./bin/alcor content sync 1
+```
+
 ## 一键部署
 
 ```bash
@@ -46,6 +84,7 @@ make deploy
 
 - 任务规格索引：`specs/README.md`
 - 本次项目初始化任务：`specs/tasks/0001-project-initialization/README.md`
+- 动态插件与内容渠道任务：`specs/tasks/0004-pluggable-content-sources/README.md`
 - HTTP 契约：`api/openapi.yaml`
 
 接口变更顺序为：更新规格和 OpenAPI -> 生成前端类型 -> 更新实现与测试。
