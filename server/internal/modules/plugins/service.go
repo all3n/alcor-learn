@@ -31,6 +31,7 @@ type Service interface {
 	Rollback(context.Context, string, uint64) (InstallationDTO, error)
 	Uninstall(context.Context, string, uint64) error
 	Operations(context.Context, string, int) ([]Operation, error)
+	Invoke(context.Context, string, string, string, []byte) ([]byte, error)
 }
 
 type service struct {
@@ -318,6 +319,40 @@ func (s *service) Uninstall(ctx context.Context, id string, actor uint64) error 
 
 func (s *service) Operations(ctx context.Context, id string, limit int) ([]Operation, error) {
 	return s.repo.ListOperations(ctx, id, limit)
+}
+
+func (s *service) Invoke(ctx context.Context, id, capabilityType, logicalEntrypoint string, input []byte) ([]byte, error) {
+	installation, err := s.repo.GetInstallation(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !installation.Enabled || installation.CurrentVersion == "" {
+		return nil, errs.ErrConflict.WithMessage("插件未启用")
+	}
+	record, err := s.repo.GetVersion(ctx, id, installation.CurrentVersion)
+	if err != nil {
+		return nil, err
+	}
+	pkg, err := s.verifier.LoadDirectory(record.PackagePath)
+	if err != nil {
+		return nil, errs.ErrValidation.WithMessage("已安装插件校验失败").Wrap(err)
+	}
+	var exportedName string
+	for _, capability := range pkg.Manifest.Capabilities {
+		if capability.Type == capabilityType {
+			exportedName = capability.Entrypoints[logicalEntrypoint]
+			break
+		}
+	}
+	if exportedName == "" {
+		return nil, errs.ErrValidation.WithMessage("插件不支持请求的能力入口")
+	}
+	loaded, err := s.runtime.Load(ctx, pkg)
+	if err != nil {
+		return nil, errs.ErrValidation.WithMessage("插件加载失败").Wrap(err)
+	}
+	defer loaded.Close(context.Background())
+	return loaded.Invoke(ctx, exportedName, input)
 }
 
 func (s *service) dto(ctx context.Context, installation Installation) (InstallationDTO, error) {
