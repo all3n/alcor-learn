@@ -7,6 +7,7 @@
     "dev": "vite",
     "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts",
     "typecheck": "tsc --noEmit",
+    "test:ai-report": "node --test scripts/test-ai-report.mjs",
     "build": "pnpm gen:api && tsc --noEmit && vite build",
     "preview": "vite preview"
   },
@@ -19,7 +20,9 @@
     "echarts-for-react": "^3.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.0.0"
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.0.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

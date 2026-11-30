@@ -12,6 +12,7 @@ gen:
 test: gen
 	cd server && go test ./...
 	pnpm -C web typecheck
+	pnpm -C web test:ai-report
 
 build: clean
 	pnpm -C web install --frozen-lockfile

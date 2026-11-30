@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Card, Checkbox, Empty, Flex, Input, Pagination, Popconfirm, Progress, Select, Space, Spin, Tag, Typography } from 'antd'
 import { api, type AIArtifact, type AIKind } from './api/client'
 import { useAuth } from './auth'
+import { AIReport } from './ai-report'
 
 const kinds: { value: AIKind; label: string }[] = [
   { value: 'personal_report', label: '个人学情诊断报告' },
@@ -118,7 +119,7 @@ function Workspace() {
     {selected !== undefined && <Card title={artifact?.title || '正在读取报告'} loading={detail.isPending}>
       {artifact && <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
         <Space wrap><Tag>{artifact.model_full_name}</Tag><Tag>{kinds.find((entry) => entry.value === artifact.kind)?.label}</Tag></Space>
-        <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{artifact.content_markdown}</Typography.Paragraph>
+        <AIReport content={artifact.content_markdown} />
         {artifact.plan_items.length > 0 && <>
           <Progress percent={Math.round(artifact.plan_items.filter((item) => item.done).length / artifact.plan_items.length * 100)} />
           {artifact.plan_items.map((item, index) => <Flex key={index} wrap gap="small" justify="space-between" align="center">

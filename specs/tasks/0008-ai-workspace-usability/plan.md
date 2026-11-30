@@ -18,6 +18,7 @@
 ## 阶段 2：报告阅读体验
 
 - 文件：新增 `web/src/ai-report.tsx`，修改 `web/src/ai.tsx`、`web/src/styles.css`、`web/package.json`、`web/pnpm-lock.yaml`。
+- 验证补充：新增 `web/scripts/test-ai-report.mjs`，通过现有 Vite 和 Node 内置测试验证安全渲染，接入 `Makefile` 的 `make test`，不引入新测试框架。
 - 引入安全 Markdown 渲染，支持 GFM 表格与代码样式，处理长文本和手机宽度。
 - 验证：类型检查、构建；浏览器可用时验证 HTML/危险协议不会执行及桌面/窄屏阅读。
 - 检查点：同步任务记录、审查 staged diff，提交 `feat(ai): improve report reading with safe markdown`。
