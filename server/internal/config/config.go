@@ -4,8 +4,11 @@
 package config
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -22,6 +25,7 @@ type Config struct {
 	Auth      AuthConfig      `mapstructure:"auth"`
 	Log       LogConfig       `mapstructure:"log"`
 	Bootstrap BootstrapConfig `mapstructure:"bootstrap"`
+	Plugins   PluginsConfig   `mapstructure:"plugins"`
 }
 
 // ServerConfig controls the HTTP server.
@@ -66,6 +70,16 @@ type BootstrapConfig struct {
 	AdminEmail    string `mapstructure:"admin_email"`
 }
 
+// PluginsConfig controls signed dynamic plugin storage and trust roots.
+type PluginsConfig struct {
+	Enabled     bool              `mapstructure:"enabled"`
+	Directory   string            `mapstructure:"directory"`
+	HostVersion string            `mapstructure:"host_version"`
+	ABI         string            `mapstructure:"abi"`
+	TrustedKeys map[string]string `mapstructure:"trusted_keys"`
+	Registries  map[string]string `mapstructure:"registries"`
+}
+
 // DefaultDevSecret is only acceptable outside release mode.
 const DefaultDevSecret = "alcor-dev-secret-change-me"
 
@@ -96,6 +110,13 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("bootstrap.admin_username", "admin")
 	v.SetDefault("bootstrap.admin_password", "")
 	v.SetDefault("bootstrap.admin_email", "")
+
+	v.SetDefault("plugins.enabled", true)
+	v.SetDefault("plugins.directory", "data/plugins")
+	v.SetDefault("plugins.host_version", "0.1.0")
+	v.SetDefault("plugins.abi", "alcor-json-v1")
+	v.SetDefault("plugins.trusted_keys", map[string]string{})
+	v.SetDefault("plugins.registries", map[string]string{})
 }
 
 // Load reads configuration. path may be empty, in which case only defaults
@@ -146,6 +167,24 @@ func (c *Config) Validate() error {
 	}
 	if c.Auth.TokenTTL <= 0 {
 		errs = append(errs, errors.New("auth.token_ttl must be positive"))
+	}
+	if c.Plugins.Directory == "" {
+		errs = append(errs, errors.New("plugins.directory is required"))
+	}
+	if c.Plugins.HostVersion == "" || c.Plugins.ABI == "" {
+		errs = append(errs, errors.New("plugins.host_version and plugins.abi are required"))
+	}
+	for id, value := range c.Plugins.TrustedKeys {
+		raw, err := base64.StdEncoding.DecodeString(value)
+		if id == "" || err != nil || len(raw) != ed25519.PublicKeySize {
+			errs = append(errs, fmt.Errorf("plugins.trusted_keys.%s must be a base64 Ed25519 public key", id))
+		}
+	}
+	for name, rawURL := range c.Plugins.Registries {
+		parsed, err := url.Parse(rawURL)
+		if name == "" || err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+			errs = append(errs, fmt.Errorf("plugins.registries.%s must be an HTTPS URL", name))
+		}
 	}
 	return errors.Join(errs...)
 }

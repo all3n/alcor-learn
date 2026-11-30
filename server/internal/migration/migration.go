@@ -25,6 +25,7 @@ const TableName = "schema_migrations"
 func all() []*gormigrate.Migration {
 	return []*gormigrate.Migration{
 		m20261130_0001Init(),
+		m20261130_0002PluginsContent(),
 	}
 }
 

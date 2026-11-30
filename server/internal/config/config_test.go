@@ -1,6 +1,9 @@
 package config
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"testing"
@@ -35,4 +38,17 @@ func TestValidateRejectsDefaultSecretInRelease(t *testing.T) {
 	_, err := Load("")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "jwt_secret")
+}
+
+func TestPluginTrustAndRegistryValidation(t *testing.T) {
+	publicKey, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	cfg, err := Load("")
+	require.NoError(t, err)
+	cfg.Plugins.TrustedKeys = map[string]string{"test": base64.StdEncoding.EncodeToString(publicKey)}
+	cfg.Plugins.Registries = map[string]string{"official": "https://plugins.example.test"}
+	require.NoError(t, cfg.Validate())
+	cfg.Plugins.Registries["official"] = "http://plugins.example.test"
+	err = cfg.Validate()
+	assert.ErrorContains(t, err, "HTTPS")
 }

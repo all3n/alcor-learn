@@ -22,6 +22,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/modules/knowledge"
 	"github.com/all3n/alcor-learn/server/internal/modules/learning"
 	"github.com/all3n/alcor-learn/server/internal/modules/mastery"
+	"github.com/all3n/alcor-learn/server/internal/modules/plugins"
 	"github.com/all3n/alcor-learn/server/internal/modules/user"
 	"github.com/all3n/alcor-learn/server/internal/pkg/authn"
 	"github.com/all3n/alcor-learn/server/internal/pkg/httpx"
@@ -34,6 +35,7 @@ type Services struct {
 	Knowledge knowledge.Service
 	Learning  learning.Service
 	Mastery   mastery.Service
+	Plugins   plugins.Service
 }
 
 // App holds the wired application.
@@ -60,10 +62,17 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 	graph := knowledge.NewGraphService(knowledgeRepo, mast)
 	dash := dashboard.NewService(know, learn, mast, users)
 	tokens := authn.NewTokenManager(cfg.Auth.JWTSecret, cfg.Auth.TokenTTL)
+	hostVersion, _ := plugins.ParseVersion(cfg.Plugins.HostVersion)
+	trust, _ := plugins.DecodeTrustStore(cfg.Plugins.TrustedKeys)
+	registries := make(map[string]plugins.Registry, len(cfg.Plugins.Registries))
+	for name, baseURL := range cfg.Plugins.Registries {
+		registries[name] = plugins.HTTPRegistry{BaseURL: baseURL}
+	}
+	pluginService := plugins.NewService(plugins.NewRepository(db), tx, plugins.Verifier{Trust: trust, HostVersion: hostVersion, ABI: cfg.Plugins.ABI, Catalog: plugins.NewCatalog()}, cfg.Plugins.Directory, registries)
 
 	a := &App{
 		Config: cfg, DB: db, Logger: logger, Tokens: tokens,
-		Services: Services{Users: users, Knowledge: know, Learning: learn, Mastery: mast},
+		Services: Services{Users: users, Knowledge: know, Learning: learn, Mastery: mast, Plugins: pluginService},
 		graph:    graph, dash: dash,
 	}
 	// Register new modules here.

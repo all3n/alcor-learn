@@ -18,7 +18,7 @@ func TestUpDownRoundTrip(t *testing.T) {
 	m := migration.New(db)
 
 	require.NoError(t, m.Up())
-	for _, tbl := range []string{"users", "knowledge_points", "knowledge_relations", "learning_logs", "user_masteries"} {
+	for _, tbl := range []string{"users", "knowledge_points", "knowledge_relations", "learning_logs", "user_masteries", "plugin_installations", "plugin_versions", "content_channels", "content_items", "content_sync_runs"} {
 		assert.True(t, db.Migrator().HasTable(tbl), tbl)
 	}
 	st, err := m.Status(context.Background())
@@ -29,6 +29,9 @@ func TestUpDownRoundTrip(t *testing.T) {
 
 	require.NoError(t, m.Up(), "up must be idempotent")
 
+	require.NoError(t, m.Down())
+	assert.False(t, db.Migrator().HasTable("plugin_installations"))
+	assert.True(t, db.Migrator().HasTable("users"))
 	require.NoError(t, m.Down())
 	assert.False(t, db.Migrator().HasTable("users"))
 }

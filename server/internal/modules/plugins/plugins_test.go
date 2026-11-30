@@ -81,9 +81,13 @@ func TestManifestCompatibilityAndLimits(t *testing.T) {
 }
 
 func writePackage(t *testing.T, privateKey ed25519.PrivateKey, wasm []byte) string {
+	return writePackageManifest(t, privateKey, wasm, testManifest())
+}
+
+func writePackageManifest(t *testing.T, privateKey ed25519.PrivateKey, wasm []byte, manifest Manifest) string {
 	t.Helper()
 	dir := t.TempDir()
-	manifestRaw, err := json.Marshal(testManifest())
+	manifestRaw, err := json.Marshal(manifest)
 	require.NoError(t, err)
 	wasmDigest := sha256.Sum256(wasm)
 	digest := packageDigest(manifestRaw, wasmDigest)

@@ -3,6 +3,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -34,8 +35,96 @@ func Execute() error {
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().StringVarP(&cfgPath, "config", "c", os.Getenv("ALCOR_CONFIG"), "配置文件路径 (YAML)")
-	root.AddCommand(serveCmd(&cfgPath), migrateCmd(&cfgPath), seedCmd(&cfgPath), versionCmd())
+	root.AddCommand(serveCmd(&cfgPath), migrateCmd(&cfgPath), seedCmd(&cfgPath), pluginCmd(&cfgPath), versionCmd())
 	return root.Execute()
+}
+
+func pluginCmd(cfgPath *string) *cobra.Command {
+	root := &cobra.Command{Use: "plugin", Short: "管理签名 WASM 插件"}
+	withService := func(fn func(*cobra.Command, app.Services, []string) error) func(*cobra.Command, []string) error {
+		return func(cmd *cobra.Command, args []string) error {
+			e, err := load(*cfgPath)
+			if err != nil {
+				return err
+			}
+			defer database.Close(e.db)
+			if err := migration.New(e.db).Up(); err != nil {
+				return err
+			}
+			return fn(cmd, app.New(e.cfg, e.db, e.logger).Services, args)
+		}
+	}
+	printJSON := func(cmd *cobra.Command, value any) error {
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(value)
+	}
+	root.AddCommand(&cobra.Command{Use: "list", Short: "列出已安装插件", RunE: withService(func(cmd *cobra.Command, services app.Services, _ []string) error {
+		values, err := services.Plugins.List(cmd.Context())
+		if err != nil {
+			return err
+		}
+		return printJSON(cmd, values)
+	})})
+	var approve bool
+	install := &cobra.Command{Use: "install <directory>", Args: cobra.ExactArgs(1), Short: "从本地签名包安装插件", RunE: withService(func(cmd *cobra.Command, services app.Services, args []string) error {
+		value, err := services.Plugins.InstallDirectory(cmd.Context(), args[0], approve, 0, "")
+		if err != nil {
+			return err
+		}
+		return printJSON(cmd, value)
+	})}
+	install.Flags().BoolVar(&approve, "approve", false, "批准权限并立即激活")
+	root.AddCommand(install)
+	var registryApprove bool
+	installRegistry := &cobra.Command{Use: "install-registry <registry> <plugin-id> <version>", Args: cobra.ExactArgs(3), Short: "从受信任仓库下载并安装插件", RunE: withService(func(cmd *cobra.Command, services app.Services, args []string) error {
+		value, err := services.Plugins.InstallFromRegistry(cmd.Context(), args[0], args[1], args[2], registryApprove, 0)
+		if err != nil {
+			return err
+		}
+		return printJSON(cmd, value)
+	})}
+	installRegistry.Flags().BoolVar(&registryApprove, "approve", false, "批准权限并立即激活")
+	root.AddCommand(installRegistry)
+	root.AddCommand(&cobra.Command{Use: "check-update <plugin-id>", Args: cobra.ExactArgs(1), Short: "按更新策略检查可用版本", RunE: withService(func(cmd *cobra.Command, services app.Services, args []string) error {
+		entry, found, err := services.Plugins.CheckUpdate(cmd.Context(), args[0])
+		if err != nil {
+			return err
+		}
+		return printJSON(cmd, map[string]any{"available": found, "update": entry})
+	})})
+	for _, enabled := range []bool{true, false} {
+		state := enabled
+		name := "disable"
+		if state {
+			name = "enable"
+		}
+		root.AddCommand(&cobra.Command{Use: name + " <plugin-id>", Args: cobra.ExactArgs(1), RunE: withService(func(cmd *cobra.Command, services app.Services, args []string) error {
+			value, err := services.Plugins.SetEnabled(cmd.Context(), args[0], state)
+			if err != nil {
+				return err
+			}
+			return printJSON(cmd, value)
+		})})
+	}
+	root.AddCommand(&cobra.Command{Use: "policy <plugin-id> <manual|patch|minor>", Args: cobra.ExactArgs(2), Short: "设置自动更新范围", RunE: withService(func(cmd *cobra.Command, services app.Services, args []string) error {
+		value, err := services.Plugins.SetUpdatePolicy(cmd.Context(), args[0], args[1])
+		if err != nil {
+			return err
+		}
+		return printJSON(cmd, value)
+	})})
+	root.AddCommand(&cobra.Command{Use: "rollback <plugin-id>", Args: cobra.ExactArgs(1), Short: "回滚到上一个可用版本", RunE: withService(func(cmd *cobra.Command, services app.Services, args []string) error {
+		value, err := services.Plugins.Rollback(cmd.Context(), args[0], 0)
+		if err != nil {
+			return err
+		}
+		return printJSON(cmd, value)
+	})})
+	root.AddCommand(&cobra.Command{Use: "uninstall <plugin-id>", Args: cobra.ExactArgs(1), Short: "卸载未被引用的插件", RunE: withService(func(cmd *cobra.Command, services app.Services, args []string) error {
+		return services.Plugins.Uninstall(cmd.Context(), args[0], 0)
+	})})
+	return root
 }
 
 type env struct {

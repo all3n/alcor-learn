@@ -28,3 +28,11 @@ bootstrap:
   admin_username: admin
   admin_password: change-through-environment
   admin_email: ""
+
+plugins:
+  enabled: true
+  directory: /data/plugins
+  host_version: 0.1.0
+  abi: alcor-json-v1
+  trusted_keys: {}
+  registries: {}
