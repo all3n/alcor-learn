@@ -57,9 +57,34 @@ type userShareLinkV3 struct {
 
 func (userShareLinkV3) TableName() string { return "user_share_links" }
 
-var userColumnsV3 = []string{
-	"BirthDate", "Age", "LearnerStage", "GradeOrTitle",
-	"LearningGoal", "FocusDomainIDsJSON", "FocusTopicsJSON", "ManagedByUserID",
+var userColumnsV3 = []struct {
+	field string
+	sql   string
+}{
+	{"BirthDate", "birth_date"},
+	{"Age", "age"},
+	{"LearnerStage", "learner_stage"},
+	{"GradeOrTitle", "grade_or_title"},
+	{"LearningGoal", "learning_goal"},
+	{"FocusDomainIDsJSON", "focus_domain_ids_json"},
+	{"FocusTopicsJSON", "focus_topics_json"},
+	{"ManagedByUserID", "managed_by_user_id"},
+}
+
+func dropColumnSafe(tx *gorm.DB, model any, table, field, col string) error {
+	m := tx.Migrator()
+	if !m.HasColumn(model, field) {
+		return nil
+	}
+	if tx.Dialector.Name() == "sqlite" {
+		for _, idx := range []string{"idx_" + table + "_" + col, "uni_" + table + "_" + col} {
+			if m.HasIndex(table, idx) {
+				_ = m.DropIndex(table, idx)
+			}
+		}
+		return tx.Exec("ALTER TABLE `" + table + "` DROP COLUMN `" + col + "`").Error
+	}
+	return m.DropColumn(model, field)
 }
 
 func m20261130_0003UserProfilesFamily() *gormigrate.Migration {
@@ -68,8 +93,8 @@ func m20261130_0003UserProfilesFamily() *gormigrate.Migration {
 		Migrate: func(tx *gorm.DB) error {
 			m := tx.Migrator()
 			for _, col := range userColumnsV3 {
-				if !m.HasColumn(&userV3{}, col) {
-					if err := m.AddColumn(&userV3{}, col); err != nil {
+				if !m.HasColumn(&userV3{}, col.field) {
+					if err := m.AddColumn(&userV3{}, col.field); err != nil {
 						return err
 					}
 				}
@@ -109,17 +134,13 @@ func m20261130_0003UserProfilesFamily() *gormigrate.Migration {
 					return err
 				}
 			}
-			if m.HasColumn(&domainV3{}, "OwnerUserID") {
-				if err := m.DropColumn(&domainV3{}, "OwnerUserID"); err != nil {
-					return err
-				}
+			if err := dropColumnSafe(tx, &domainV3{}, "knowledge_domains", "OwnerUserID", "owner_user_id"); err != nil {
+				return err
 			}
 			for i := len(userColumnsV3) - 1; i >= 0; i-- {
 				col := userColumnsV3[i]
-				if m.HasColumn(&userV3{}, col) {
-					if err := m.DropColumn(&userV3{}, col); err != nil {
-						return err
-					}
+				if err := dropColumnSafe(tx, &userV3{}, "users", col.field, col.sql); err != nil {
+					return err
 				}
 			}
 			return nil

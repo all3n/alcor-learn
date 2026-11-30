@@ -39,7 +39,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | Spec 确认与持续执行工作流 | verified | [0002-spec-execution-workflow](tasks/0002-spec-execution-workflow/README.md) |
 | 阶段性本地提交规则 | verified | [0003-stage-commit-checkpoints](tasks/0003-stage-commit-checkpoints/README.md) |
 | 可插拔内容渠道 | verified | [0004-pluggable-content-sources](tasks/0004-pluggable-content-sources/README.md) |
-| 用户档案、家庭子账号与自定义领域视角 | in_progress | [0005-user-profiles-and-family-accounts](tasks/0005-user-profiles-and-family-accounts/README.md) |
+| 用户档案、家庭子账号与自定义领域视角 | verified | [0005-user-profiles-and-family-accounts](tasks/0005-user-profiles-and-family-accounts/README.md) |
 
 ## 新任务流程
 
