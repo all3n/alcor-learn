@@ -17,4 +17,5 @@
 - Docker Compose 配置解析：通过。
 - `git diff --check`：通过。
 - `web/node_modules`、`web/dist` 和 `bin/alcor`：均由 `.gitignore` 排除。
-- 初始 commit SHA 与提交后工作区状态：待提交后回写。
+- 初始 commit：`f72fcba feat(core): establish Alcor Learn baseline`。
+- 初始提交完成后工作区干净；随后仅修改本文件和 `implementation.md` 回写提交证据。
