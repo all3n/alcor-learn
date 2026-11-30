@@ -22,7 +22,7 @@ type LoginInput struct {
 
 // RegisterInput is the self-registration body.
 type RegisterInput struct {
-	Username    string `json:"username" binding:"required,min=3,max=64,alphanumunicode"`
+	Username    string `json:"username" binding:"required,min=3,max=64"`
 	Password    string `json:"password" binding:"required,min=8,max=72"`
 	Email       string `json:"email" binding:"omitempty,email,max=128"`
 	DisplayName string `json:"display_name" binding:"omitempty,max=64"`

@@ -62,6 +62,10 @@ type resp struct {
 }
 
 func (h *harness) do(method, path, token string, body any) resp {
+	return h.doActAs(method, path, token, 0, body)
+}
+
+func (h *harness) doActAs(method, path, token string, actAsUserID uint64, body any) resp {
 	h.t.Helper()
 	var rd io.Reader
 	if body != nil {
@@ -74,6 +78,9 @@ func (h *harness) do(method, path, token string, body any) resp {
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if actAsUserID != 0 {
+		req.Header.Set("X-Act-As-User", fmt.Sprintf("%d", actAsUserID))
 	}
 	res, err := http.DefaultClient.Do(req)
 	require.NoError(h.t, err)
@@ -304,4 +311,108 @@ func TestLogsAreOwnerScoped(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, h.do("DELETE", fmt.Sprintf("/learning/logs/%d", id), eve, nil).Status)
 	all := decode[struct{ Total int }](t, h.do("GET", "/admin/learning/logs", admin, nil))
 	assert.Equal(t, 1, all.Total)
+}
+
+func TestFamilySharingPerspectiveAndCustomSubjectsAPI(t *testing.T) {
+	h := newHarness(t)
+
+	// 1. Register parent and grandma accounts.
+	require.Equal(t, http.StatusCreated, h.do("POST", "/auth/register", "", map[string]string{
+		"username": "mom_chen", "password": "mom-pass-123", "display_name": "陈妈妈",
+	}).Status)
+	mom := h.login("mom_chen", "mom-pass-123")
+
+	require.Equal(t, http.StatusCreated, h.do("POST", "/auth/register", "", map[string]string{
+		"username": "grandpa_chen", "password": "grandpa-pass-123", "display_name": "陈爷爷",
+	}).Status)
+	grandpa := h.login("grandpa_chen", "grandpa-pass-123")
+
+	// 2. Mom updates her own adult profile and applies adult_career template.
+	r := h.do("PUT", "/auth/profile", mom, map[string]any{
+		"age": 34, "learner_stage": "adult", "grade_or_title": "数据工程师",
+		"learning_goal": "提升工作工程架构与专业英语", "focus_topics": []string{"algorithm", "english"},
+	})
+	require.Equal(t, http.StatusOK, r.Status, r.Error)
+
+	r = h.do("POST", "/knowledge/templates/apply", mom, map[string]any{"template": "adult_career"})
+	require.Equal(t, http.StatusOK, r.Status, r.Error)
+	momDomains := decode[[]struct{ Name string }](t, r)
+	assert.Len(t, momDomains, 3)
+
+	// 3. Mom creates child account (Xiaobao, 8 years old, primary school).
+	r = h.do("POST", "/family/children", mom, map[string]any{
+		"username": "xiaobao", "display_name": "小宝", "relation_label": "妈妈",
+		"age": 8, "learner_stage": "primary", "grade_or_title": "小学二年级",
+		"learning_goal": "快乐学习英语、数学和语文", "focus_topics": []string{"english", "math", "chinese"},
+	})
+	require.Equal(t, http.StatusCreated, r.Status, r.Error)
+	child := decode[struct {
+		ID          uint64 `json:"id"`
+		DisplayName string `json:"display_name"`
+		Age         int    `json:"age"`
+	}](t, r)
+	assert.Equal(t, 8, child.Age)
+
+	// 4. Mom switches into child perspective (X-Act-As-User) and initializes child_k12 subjects + custom subject.
+	meAsChild := decode[struct {
+		ID          uint64 `json:"id"`
+		DisplayName string `json:"display_name"`
+	}](t, h.doActAs("GET", "/auth/me", mom, child.ID, nil))
+	assert.Equal(t, child.ID, meAsChild.ID)
+	assert.Equal(t, "小宝", meAsChild.DisplayName)
+
+	r = h.doActAs("POST", "/knowledge/templates/apply", mom, child.ID, map[string]any{"template": "child_k12"})
+	require.Equal(t, http.StatusOK, r.Status, r.Error)
+	childDomains := decode[[]struct {
+		ID   uint64 `json:"id"`
+		Name string `json:"name"`
+	}](t, r)
+	assert.Len(t, childDomains, 3, "child has 英语/数学/语文 without mom's adult domains")
+
+	// Mom creates a learning log for child in child perspective.
+	r = h.doActAs("POST", "/learning/logs", mom, child.ID, map[string]any{
+		"title": "英语绘本跟读 20 分钟", "type": "reading", "duration_minutes": 20,
+	})
+	require.Equal(t, http.StatusCreated, r.Status, r.Error)
+
+	// Mom's own logs remain 0, child's logs are 1.
+	momLogs := decode[struct{ Total int }](t, h.do("GET", "/learning/logs", mom, nil))
+	assert.Equal(t, 0, momLogs.Total)
+	childLogs := decode[struct{ Total int }](t, h.doActAs("GET", "/learning/logs", mom, child.ID, nil))
+	assert.Equal(t, 1, childLogs.Total)
+
+	// 5. Grandpa cannot access child perspective before authorization.
+	assert.Equal(t, http.StatusForbidden, h.doActAs("GET", "/dashboard/overview", grandpa, child.ID, nil).Status)
+
+	// Mom generates a read-only viewer share link for child.
+	r = h.do("POST", "/family/shares", mom, map[string]any{
+		"target_user_id": child.ID, "permission": "viewer", "default_relation_label": "爷爷",
+	})
+	require.Equal(t, http.StatusCreated, r.Status, r.Error)
+	share := decode[struct {
+		ID    uint64 `json:"id"`
+		Token string `json:"token"`
+	}](t, r)
+
+	// Grandpa previews and accepts the share link.
+	preview := h.do("GET", "/family/shares/preview/"+share.Token, grandpa, nil)
+	require.Equal(t, http.StatusOK, preview.Status)
+	accept := h.do("POST", "/family/shares/accept", grandpa, map[string]any{
+		"token": share.Token, "relation_label": "爷爷",
+	})
+	require.Equal(t, http.StatusOK, accept.Status, accept.Error)
+
+	// Grandpa can now view child's overview, graph, and learning logs in child perspective.
+	assert.Equal(t, http.StatusOK, h.doActAs("GET", "/dashboard/overview", grandpa, child.ID, nil).Status)
+	assert.Equal(t, http.StatusOK, h.doActAs("GET", "/knowledge/graph", grandpa, child.ID, nil).Status)
+	gChildLogs := decode[struct{ Total int }](t, h.doActAs("GET", "/learning/logs", grandpa, child.ID, nil))
+	assert.Equal(t, 1, gChildLogs.Total)
+
+	// Grandpa (viewer) is forbidden from writing learning logs or modifying child profile.
+	assert.Equal(t, http.StatusForbidden, h.doActAs("POST", "/learning/logs", grandpa, child.ID, map[string]any{
+		"title": "越权写入", "type": "other",
+	}).Status)
+	assert.Equal(t, http.StatusForbidden, h.doActAs("PUT", "/auth/profile", grandpa, child.ID, map[string]any{
+		"display_name": "被篡改",
+	}).Status)
 }

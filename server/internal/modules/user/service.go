@@ -19,7 +19,7 @@ import (
 
 // CreateInput creates a user (admin or self-registration).
 type CreateInput struct {
-	Username       string   `json:"username" binding:"required,min=3,max=64,alphanumunicode"`
+	Username       string   `json:"username" binding:"required,min=3,max=64"`
 	Password       string   `json:"password" binding:"required,min=8,max=72"`
 	Email          string   `json:"email" binding:"omitempty,email,max=128"`
 	DisplayName    string   `json:"display_name" binding:"omitempty,max=64"`
@@ -68,7 +68,7 @@ type ProfileInput struct {
 
 // CreateChildInput creates a child/dependent account managed by the caller.
 type CreateChildInput struct {
-	Username       string   `json:"username" binding:"required,min=3,max=64,alphanumunicode"`
+	Username       string   `json:"username" binding:"required,min=3,max=64"`
 	Password       string   `json:"password" binding:"omitempty,min=8,max=72"` // optional: empty creates a managed passwordless child account
 	DisplayName    string   `json:"display_name" binding:"required,max=64"`
 	RelationLabel  string   `json:"relation_label" binding:"omitempty,max=32"`
@@ -144,6 +144,7 @@ type Service interface {
 // Errors.
 var (
 	ErrUsernameTaken    = errs.ErrConflict.WithMessage("用户名已存在")
+	ErrInvalidUsername  = errs.ErrValidation.WithMessage("用户名仅支持字母、数字、中文、下划线与连字符")
 	ErrBadCredentials   = errs.ErrUnauthorized.WithMessage("用户名或密码错误")
 	ErrAccountDisabled  = errs.ErrForbidden.WithMessage("账号已被禁用")
 	ErrNoPasswordSet    = errs.ErrForbidden.WithMessage("该子账号尚未设置独立登录密码，请由家长账号登录后切换视角或设置密码")
@@ -175,6 +176,19 @@ func NewService(repo Repository, tx database.Transactor) Service {
 	return &service{repo: repo, tx: tx, now: time.Now}
 }
 
+func validateUsername(s string) error {
+	if len(s) < 3 || len(s) > 64 {
+		return ErrInvalidUsername
+	}
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' || r > 127 {
+			continue
+		}
+		return ErrInvalidUsername
+	}
+	return nil
+}
+
 func validateBirthDate(s string) error {
 	if s == "" {
 		return nil
@@ -187,6 +201,9 @@ func validateBirthDate(s string) error {
 
 func (s *service) Create(ctx context.Context, in CreateInput) (*User, error) {
 	username := strings.TrimSpace(in.Username)
+	if err := validateUsername(username); err != nil {
+		return nil, err
+	}
 	if err := validateBirthDate(strings.TrimSpace(in.BirthDate)); err != nil {
 		return nil, err
 	}
@@ -478,6 +495,9 @@ func (s *service) ResolveActAs(ctx context.Context, actor authn.Principal, targe
 
 func (s *service) CreateChild(ctx context.Context, guardianID uint64, in CreateChildInput) (*User, *Relation, error) {
 	username := strings.TrimSpace(in.Username)
+	if err := validateUsername(username); err != nil {
+		return nil, nil, err
+	}
 	if err := validateBirthDate(strings.TrimSpace(in.BirthDate)); err != nil {
 		return nil, nil, err
 	}

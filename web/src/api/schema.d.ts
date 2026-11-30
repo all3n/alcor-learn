@@ -116,6 +116,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/family/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLinkedAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createChildAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/children/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateChildAccount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/relations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeFamilyRelation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listShareLinks"];
+        put?: never;
+        post: operations["createShareLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/shares/preview/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        get: operations["previewShareLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/shares/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptShareLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/shares/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeShareLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users": {
         parameters: {
             query?: never;
@@ -178,6 +314,90 @@ export interface paths {
         get: operations["listDomains"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/custom/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createUserDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/custom/domains/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateUserDomain"];
+        post?: never;
+        delete: operations["deleteUserDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/custom/points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createUserPoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/custom/points/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateUserPoint"];
+        post?: never;
+        delete: operations["deleteUserPoint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/templates/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyKnowledgeTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -981,6 +1201,10 @@ export interface components {
         Role: "admin" | "learner";
         /** @enum {string} */
         UserStatus: "active" | "disabled";
+        /** @enum {string} */
+        LearnerStage: "preschool" | "primary" | "middle" | "high" | "university" | "adult";
+        /** @enum {string} */
+        FamilyPermission: "viewer" | "guardian";
         User: {
             /** Format: int64 */
             id: number;
@@ -991,12 +1215,97 @@ export interface components {
             status: components["schemas"]["UserStatus"];
             bio: string;
             avatar_url: string;
+            birth_date: string;
+            age: number | null;
+            learner_stage: components["schemas"]["LearnerStage"];
+            grade_or_title: string;
+            learning_goal: string;
+            focus_domain_ids: number[];
+            focus_topics: string[];
+            /** Format: int64 */
+            managed_by_user_id: number | null;
+            has_password: boolean;
             /** Format: date-time */
             last_login_at: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        LinkedAccount: {
+            /** Format: int64 */
+            relation_id: number;
+            relation_label: string;
+            permission: components["schemas"]["FamilyPermission"];
+            /** @enum {string} */
+            direction: "child" | "guardian";
+            user: components["schemas"]["User"];
+            /** Format: int64 */
+            target_user_id: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CreateChildInput: {
+            username: string;
+            password?: string;
+            display_name: string;
+            relation_label?: string;
+            birth_date?: string;
+            age?: number;
+            learner_stage?: components["schemas"]["LearnerStage"];
+            grade_or_title?: string;
+            learning_goal?: string;
+            focus_domain_ids?: number[];
+            focus_topics?: string[];
+        };
+        UpdateChildInput: {
+            display_name?: string;
+            bio?: string;
+            avatar_url?: string;
+            birth_date?: string;
+            age?: number;
+            learner_stage?: components["schemas"]["LearnerStage"];
+            grade_or_title?: string;
+            learning_goal?: string;
+            focus_domain_ids?: number[];
+            focus_topics?: string[];
+            password?: string;
+            relation_label?: string;
+        };
+        ShareLink: {
+            /** Format: int64 */
+            id: number;
+            token: string;
+            /** Format: int64 */
+            target_user_id: number;
+            target_display_name: string;
+            target_username: string;
+            target_stage: components["schemas"]["LearnerStage"];
+            /** Format: int64 */
+            created_by_user_id: number;
+            permission: components["schemas"]["FamilyPermission"];
+            default_relation_label: string;
+            max_uses: number;
+            used_count: number;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CreateShareLinkInput: {
+            /** Format: int64 */
+            target_user_id?: number;
+            permission: components["schemas"]["FamilyPermission"];
+            default_relation_label?: string;
+            max_uses?: number;
+            expires_in_hours?: number;
+        };
+        AcceptShareLinkInput: {
+            token: string;
+            relation_label?: string;
         };
         UserPageResponse: {
             data: components["schemas"]["PageMeta"] & {
@@ -1028,8 +1337,14 @@ export interface components {
             email?: string;
             display_name?: string;
             bio?: string;
-            /** Format: uri */
             avatar_url?: string;
+            birth_date?: string;
+            age?: number;
+            learner_stage?: components["schemas"]["LearnerStage"];
+            grade_or_title?: string;
+            learning_goal?: string;
+            focus_domain_ids?: number[];
+            focus_topics?: string[];
         };
         PasswordInput: {
             old_password: string;
@@ -1042,6 +1357,11 @@ export interface components {
             email?: string;
             display_name?: string;
             role?: components["schemas"]["Role"];
+            birth_date?: string;
+            age?: number;
+            learner_stage?: components["schemas"]["LearnerStage"];
+            grade_or_title?: string;
+            learning_goal?: string;
         };
         /** @description 部分更新，省略的字段保持不变。不能禁用/降级自己或最后一个管理员。 */
         UserUpdateInput: {
@@ -1051,10 +1371,20 @@ export interface components {
             role?: components["schemas"]["Role"];
             status?: components["schemas"]["UserStatus"];
             password?: string;
+            bio?: string;
+            birth_date?: string;
+            age?: number;
+            learner_stage?: components["schemas"]["LearnerStage"];
+            grade_or_title?: string;
+            learning_goal?: string;
+            focus_domain_ids?: number[];
+            focus_topics?: string[];
         };
         Domain: {
             /** Format: int64 */
             id: number;
+            /** Format: int64 */
+            owner_user_id: number | null;
             name: string;
             description: string;
             /** @example #00ADD8 */
@@ -1572,6 +1902,203 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    listLinkedAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LinkedAccount"][];
+                    };
+                };
+            };
+        };
+    };
+    createChildAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateChildInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["User"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    updateChildAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateChildInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["User"];
+            403: components["responses"]["Error"];
+        };
+    };
+    removeFamilyRelation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listShareLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ShareLink"][];
+                    };
+                };
+            };
+        };
+    };
+    createShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateShareLinkInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ShareLink"];
+                    };
+                };
+            };
+        };
+    };
+    previewShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ShareLink"];
+                    };
+                };
+            };
+        };
+    };
+    acceptShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptShareLinkInput"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LinkedAccount"];
+                    };
+                };
+            };
+        };
+    };
+    revokeShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listUsers: {
         parameters: {
             query?: {
@@ -1693,6 +2220,143 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Domain"][];
+                    };
+                };
+            };
+        };
+    };
+    createUserDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["Domain"];
+        };
+    };
+    updateUserDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Domain"];
+        };
+    };
+    deleteUserDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createUserPoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PointInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["Point"];
+        };
+    };
+    updateUserPoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PointInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Point"];
+        };
+    };
+    deleteUserPoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    applyKnowledgeTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    template: "child_k12" | "adult_career";
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {

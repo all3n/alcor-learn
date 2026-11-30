@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | 探索、需求澄清与方案确认 | 完成 | `919ea21` |
 | 阶段 1：数据库迁移与用户档案/家庭关联模型 | 完成 | `919ea21` |
-| 阶段 2：视角切换中间件与自定义学习领域/科目 | 完成 | 待记录 |
-| 阶段 3：OpenAPI 契约与 HTTP 接口 | 进行中 | - |
-| 阶段 4：前端个人中心、家庭分享、视角切换与自定义学科界面 | 待开始 | - |
+| 阶段 2：视角切换中间件与自定义学习领域/科目 | 完成 | `400c306` |
+| 阶段 3：OpenAPI 契约与 HTTP 接口 | 完成 | 待记录 |
+| 阶段 4：前端个人中心、家庭分享、视角切换与自定义学科界面 | 进行中 | - |
 | 阶段 5：文档与端到端验证 | 待开始 | - |
 
 ## 阶段 1 变更记录
@@ -25,3 +25,10 @@
 
 - 升级 `server/internal/middleware/auth.go` 支持 `X-Act-As-User` 请求头：校验登录用户对目标用户的关联权限（`viewer` 仅允许读取，`guardian` 允许读写），并保证 `/admin` 路由仅校验实际登录者身份。
 - 扩展 `server/internal/modules/knowledge/` 支持用户专属领域与知识点（`owner_user_id`）、少儿（`child_k12`：英语/数学/语文）与成人（`adult_career`：工作/算法/职场英语）快捷学科模板，以及按当前视角用户过滤知识图谱与学习概览。
+
+## 阶段 3 变更记录
+
+- 更新 `api/openapi.yaml` 并生成 `web/src/api/schema.d.ts`。
+- 扩展 `server/internal/modules/user/handler.go` 暴露 `/family/accounts`、`/family/children`、`/family/relations/:id`、`/family/shares`、`/family/shares/preview/:token`、`/family/shares/accept` 等接口。
+- 扩展 `server/internal/modules/knowledge/handler.go` 暴露 `/knowledge/custom/domains`、`/knowledge/custom/points` 与 `/knowledge/templates/apply` 接口，并按当前视角用户过滤领域与知识点选项。
+- 在 `server/internal/app/app_test.go` 新增 `TestFamilySharingPerspectiveAndCustomSubjectsAPI` 端到端集成测试。

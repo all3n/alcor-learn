@@ -19,6 +19,7 @@ security:
   - bearer: []
 tags:
   - { name: auth, description: 登录与个人账号 }
+  - { name: family, description: 家庭/子账号与分享授权 }
   - { name: users, description: 用户管理（后台） }
   - { name: knowledge, description: 知识领域、知识点、关系与图谱 }
   - { name: learning, description: 学习记录 }
@@ -101,6 +102,92 @@ paths:
         "204": { description: Changed }
         "422": { $ref: "#/components/responses/Error" }
 
+  # ---------------- family ----------------
+  /family/accounts:
+    get:
+      tags: [family]
+      operationId: listLinkedAccounts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/LinkedAccount" } } } }
+  /family/children:
+    post:
+      tags: [family]
+      operationId: createChildAccount
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreateChildInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/User" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /family/children/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [family]
+      operationId: updateChildAccount
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/UpdateChildInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "403": { $ref: "#/components/responses/Error" }
+  /family/relations/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    delete:
+      tags: [family]
+      operationId: removeFamilyRelation
+      responses:
+        "204": { description: Deleted }
+  /family/shares:
+    get:
+      tags: [family]
+      operationId: listShareLinks
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/ShareLink" } } } }
+    post:
+      tags: [family]
+      operationId: createShareLink
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreateShareLinkInput" } } } }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/ShareLink" } } }
+  /family/shares/preview/{token}:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [family]
+      operationId: previewShareLink
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/ShareLink" } } }
+  /family/shares/accept:
+    post:
+      tags: [family]
+      operationId: acceptShareLink
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AcceptShareLinkInput" } } } }
+      responses:
+        "200":
+          description: Accepted
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LinkedAccount" } } }
+  /family/shares/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    delete:
+      tags: [family]
+      operationId: revokeShareLink
+      responses:
+        "204": { description: Revoked }
+
   # ---------------- users (admin) ----------------
   /admin/users:
     get:
@@ -158,6 +245,65 @@ paths:
     get:
       tags: [knowledge]
       operationId: listDomains
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/Domain" } } } }
+  /knowledge/custom/domains:
+    post:
+      tags: [knowledge]
+      operationId: createUserDomain
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DomainInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Domain" }
+  /knowledge/custom/domains/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [knowledge]
+      operationId: updateUserDomain
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DomainInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Domain" }
+    delete:
+      tags: [knowledge]
+      operationId: deleteUserDomain
+      responses:
+        "204": { description: Deleted }
+  /knowledge/custom/points:
+    post:
+      tags: [knowledge]
+      operationId: createUserPoint
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PointInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Point" }
+  /knowledge/custom/points/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [knowledge]
+      operationId: updateUserPoint
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PointInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Point" }
+    delete:
+      tags: [knowledge]
+      operationId: deleteUserPoint
+      responses:
+        "204": { description: Deleted }
+  /knowledge/templates/apply:
+    post:
+      tags: [knowledge]
+      operationId: applyKnowledgeTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template]
+              properties:
+                template: { type: string, enum: [child_k12, adult_career] }
       responses:
         "200":
           description: OK
@@ -692,9 +838,11 @@ components:
     # ---- auth & users ----
     Role: { type: string, enum: [admin, learner] }
     UserStatus: { type: string, enum: [active, disabled] }
+    LearnerStage: { type: string, enum: [preschool, primary, middle, high, university, adult] }
+    FamilyPermission: { type: string, enum: [viewer, guardian] }
     User:
       type: object
-      required: [id, username, email, display_name, role, status, bio, avatar_url, last_login_at, created_at, updated_at]
+      required: [id, username, email, display_name, role, status, bio, avatar_url, birth_date, age, learner_stage, grade_or_title, learning_goal, focus_domain_ids, focus_topics, managed_by_user_id, has_password, last_login_at, created_at, updated_at]
       properties:
         id: { type: integer, format: int64 }
         username: { type: string }
@@ -704,9 +852,93 @@ components:
         status: { $ref: "#/components/schemas/UserStatus" }
         bio: { type: string }
         avatar_url: { type: string }
+        birth_date: { type: string }
+        age: { type: integer, nullable: true }
+        learner_stage: { $ref: "#/components/schemas/LearnerStage" }
+        grade_or_title: { type: string }
+        learning_goal: { type: string }
+        focus_domain_ids: { type: array, items: { type: integer, format: int64 } }
+        focus_topics: { type: array, items: { type: string } }
+        managed_by_user_id: { type: integer, format: int64, nullable: true }
+        has_password: { type: boolean }
         last_login_at: { type: string, format: date-time, nullable: true }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    LinkedAccount:
+      type: object
+      required: [relation_id, relation_label, permission, direction, user, target_user_id, created_at]
+      properties:
+        relation_id: { type: integer, format: int64 }
+        relation_label: { type: string }
+        permission: { $ref: "#/components/schemas/FamilyPermission" }
+        direction: { type: string, enum: [child, guardian] }
+        user: { $ref: "#/components/schemas/User" }
+        target_user_id: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+    CreateChildInput:
+      type: object
+      required: [username, display_name]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 64 }
+        password: { type: string, minLength: 8, maxLength: 72 }
+        display_name: { type: string, maxLength: 64 }
+        relation_label: { type: string, maxLength: 32 }
+        birth_date: { type: string, maxLength: 16 }
+        age: { type: integer, minimum: 0, maximum: 130 }
+        learner_stage: { $ref: "#/components/schemas/LearnerStage" }
+        grade_or_title: { type: string, maxLength: 64 }
+        learning_goal: { type: string, maxLength: 512 }
+        focus_domain_ids: { type: array, items: { type: integer, format: int64 } }
+        focus_topics: { type: array, items: { type: string } }
+    UpdateChildInput:
+      type: object
+      properties:
+        display_name: { type: string, maxLength: 64 }
+        bio: { type: string, maxLength: 512 }
+        avatar_url: { type: string, maxLength: 255 }
+        birth_date: { type: string, maxLength: 16 }
+        age: { type: integer, minimum: 0, maximum: 130 }
+        learner_stage: { $ref: "#/components/schemas/LearnerStage" }
+        grade_or_title: { type: string, maxLength: 64 }
+        learning_goal: { type: string, maxLength: 512 }
+        focus_domain_ids: { type: array, items: { type: integer, format: int64 } }
+        focus_topics: { type: array, items: { type: string } }
+        password: { type: string, minLength: 8, maxLength: 72 }
+        relation_label: { type: string, maxLength: 32 }
+    ShareLink:
+      type: object
+      required: [id, token, target_user_id, target_display_name, target_username, target_stage, created_by_user_id, permission, default_relation_label, max_uses, used_count, expires_at, revoked_at, active, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        token: { type: string }
+        target_user_id: { type: integer, format: int64 }
+        target_display_name: { type: string }
+        target_username: { type: string }
+        target_stage: { $ref: "#/components/schemas/LearnerStage" }
+        created_by_user_id: { type: integer, format: int64 }
+        permission: { $ref: "#/components/schemas/FamilyPermission" }
+        default_relation_label: { type: string }
+        max_uses: { type: integer }
+        used_count: { type: integer }
+        expires_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time, nullable: true }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+    CreateShareLinkInput:
+      type: object
+      required: [permission]
+      properties:
+        target_user_id: { type: integer, format: int64 }
+        permission: { $ref: "#/components/schemas/FamilyPermission" }
+        default_relation_label: { type: string, maxLength: 32 }
+        max_uses: { type: integer, minimum: 0, maximum: 100 }
+        expires_in_hours: { type: integer, minimum: 0, maximum: 720 }
+    AcceptShareLinkInput:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+        relation_label: { type: string, maxLength: 32 }
     UserPageResponse:
       type: object
       required: [data]
@@ -743,7 +975,14 @@ components:
         email: { type: string, format: email }
         display_name: { type: string, maxLength: 64 }
         bio: { type: string, maxLength: 512 }
-        avatar_url: { type: string, format: uri }
+        avatar_url: { type: string, maxLength: 255 }
+        birth_date: { type: string, maxLength: 16 }
+        age: { type: integer, minimum: 0, maximum: 130 }
+        learner_stage: { $ref: "#/components/schemas/LearnerStage" }
+        grade_or_title: { type: string, maxLength: 64 }
+        learning_goal: { type: string, maxLength: 512 }
+        focus_domain_ids: { type: array, items: { type: integer, format: int64 } }
+        focus_topics: { type: array, items: { type: string } }
     PasswordInput:
       type: object
       required: [old_password, new_password]
@@ -759,6 +998,11 @@ components:
         email: { type: string, format: email }
         display_name: { type: string, maxLength: 64 }
         role: { $ref: "#/components/schemas/Role" }
+        birth_date: { type: string, maxLength: 16 }
+        age: { type: integer, minimum: 0, maximum: 130 }
+        learner_stage: { $ref: "#/components/schemas/LearnerStage" }
+        grade_or_title: { type: string, maxLength: 64 }
+        learning_goal: { type: string, maxLength: 512 }
     UserUpdateInput:
       type: object
       description: 部分更新，省略的字段保持不变。不能禁用/降级自己或最后一个管理员。
@@ -768,13 +1012,22 @@ components:
         role: { $ref: "#/components/schemas/Role" }
         status: { $ref: "#/components/schemas/UserStatus" }
         password: { type: string, minLength: 8, maxLength: 72 }
+        bio: { type: string, maxLength: 512 }
+        birth_date: { type: string, maxLength: 16 }
+        age: { type: integer, minimum: 0, maximum: 130 }
+        learner_stage: { $ref: "#/components/schemas/LearnerStage" }
+        grade_or_title: { type: string, maxLength: 64 }
+        learning_goal: { type: string, maxLength: 512 }
+        focus_domain_ids: { type: array, items: { type: integer, format: int64 } }
+        focus_topics: { type: array, items: { type: string } }
 
     # ---- knowledge ----
     Domain:
       type: object
-      required: [id, name, description, color, sort_order, point_count, created_at, updated_at]
+      required: [id, owner_user_id, name, description, color, sort_order, point_count, created_at, updated_at]
       properties:
         id: { type: integer, format: int64 }
+        owner_user_id: { type: integer, format: int64, nullable: true }
         name: { type: string }
         description: { type: string }
         color: { type: string, example: "#00ADD8" }

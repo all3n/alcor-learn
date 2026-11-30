@@ -11,7 +11,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/pkg/httpx"
 )
 
-// Module mounts read APIs for all users and write APIs for admins.
+// Module mounts read and user-custom APIs for authenticated users, and global write APIs for admins.
 type Module struct {
 	svc   Service
 	graph *GraphService
@@ -33,6 +33,14 @@ func (m *Module) RegisterRoutes(r module.Routes) {
 	read.GET("/relations", m.listRelations)
 	read.GET("/graph", m.getGraph)
 
+	read.POST("/custom/domains", m.createUserDomain)
+	read.PUT("/custom/domains/:id", m.updateUserDomain)
+	read.DELETE("/custom/domains/:id", m.deleteUserDomain)
+	read.POST("/custom/points", m.createUserPoint)
+	read.PUT("/custom/points/:id", m.updateUserPoint)
+	read.DELETE("/custom/points/:id", m.deleteUserPoint)
+	read.POST("/templates/apply", m.applyTemplate)
+
 	write := r.Admin.Group("/knowledge")
 	write.POST("/domains", m.createDomain)
 	write.PUT("/domains/:id", m.updateDomain)
@@ -46,7 +54,8 @@ func (m *Module) RegisterRoutes(r module.Routes) {
 
 func toDomainDTO(d *Domain) DomainDTO {
 	return DomainDTO{
-		ID: d.ID, Name: d.Name, Description: d.Description, Color: d.Color, SortOrder: d.SortOrder,
+		ID: d.ID, OwnerUserID: d.OwnerUserID, Name: d.Name, Description: d.Description,
+		Color: d.Color, SortOrder: d.SortOrder,
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
@@ -54,7 +63,7 @@ func toDomainDTO(d *Domain) DomainDTO {
 // ---- domains ----
 
 func (m *Module) listDomains(c *gin.Context) {
-	ds, err := m.svc.ListDomains(c.Request.Context())
+	ds, err := m.svc.ListDomainsForUser(c.Request.Context(), middleware.CurrentPrincipal(c).UserID)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -108,13 +117,149 @@ func (m *Module) deleteDomain(c *gin.Context) {
 	httpx.NoContent(c)
 }
 
+// ---- user custom domains, points & templates ----
+
+func (m *Module) createUserDomain(c *gin.Context) {
+	var in DomainInput
+	if err := httpx.BindJSON(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	d, err := m.svc.CreateUserDomain(c.Request.Context(), middleware.CurrentPrincipal(c).UserID, in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.Created(c, toDomainDTO(d))
+}
+
+func (m *Module) updateUserDomain(c *gin.Context) {
+	id, err := httpx.PathID(c, "id")
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	var in DomainInput
+	if err := httpx.BindJSON(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	d, err := m.svc.UpdateUserDomain(c.Request.Context(), middleware.CurrentPrincipal(c).UserID, id, in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, toDomainDTO(d))
+}
+
+func (m *Module) deleteUserDomain(c *gin.Context) {
+	id, err := httpx.PathID(c, "id")
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := m.svc.DeleteUserDomain(c.Request.Context(), middleware.CurrentPrincipal(c).UserID, id); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
+}
+
+func (m *Module) createUserPoint(c *gin.Context) {
+	var in PointInput
+	if err := httpx.BindJSON(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	p, err := m.svc.CreateUserPoint(c.Request.Context(), middleware.CurrentPrincipal(c).UserID, in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.Created(c, ToPointDTO(*p))
+}
+
+func (m *Module) updateUserPoint(c *gin.Context) {
+	id, err := httpx.PathID(c, "id")
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	var in PointInput
+	if err := httpx.BindJSON(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	p, err := m.svc.UpdateUserPoint(c.Request.Context(), middleware.CurrentPrincipal(c).UserID, id, in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, ToPointDTO(*p))
+}
+
+func (m *Module) deleteUserPoint(c *gin.Context) {
+	id, err := httpx.PathID(c, "id")
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := m.svc.DeleteUserPoint(c.Request.Context(), middleware.CurrentPrincipal(c).UserID, id); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
+}
+
+func (m *Module) applyTemplate(c *gin.Context) {
+	var in struct {
+		Template string `json:"template" binding:"required"`
+	}
+	if err := httpx.BindJSON(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	ds, err := m.svc.ApplyTemplate(c.Request.Context(), middleware.CurrentPrincipal(c).UserID, in.Template)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, ds)
+}
+
 // ---- points ----
+
+func (m *Module) visibleDomainIDs(c *gin.Context) ([]uint64, map[uint64]bool, error) {
+	ds, err := m.svc.ListDomainsForUser(c.Request.Context(), middleware.CurrentPrincipal(c).UserID)
+	if err != nil {
+		return nil, nil, err
+	}
+	ids := make([]uint64, 0, len(ds))
+	set := make(map[uint64]bool, len(ds))
+	for _, d := range ds {
+		ids = append(ids, d.ID)
+		set[d.ID] = true
+	}
+	return ids, set, nil
+}
 
 func (m *Module) listPoints(c *gin.Context) {
 	var q PointQuery
 	if err := httpx.BindQuery(c, &q); err != nil {
 		httpx.Fail(c, err)
 		return
+	}
+	ids, _, err := m.visibleDomainIDs(c)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if q.DomainID == 0 {
+		if len(ids) == 0 {
+			httpx.OK(c, httpx.NewPage([]PointDTO{}, 0, q.PageQuery))
+			return
+		}
+		q.DomainIDs = ids
 	}
 	ps, total, err := m.svc.ListPoints(c.Request.Context(), q)
 	if err != nil {
@@ -134,12 +279,23 @@ func (m *Module) pointOptions(c *gin.Context) {
 		}
 		domainID = id
 	}
+	_, visibleSet, err := m.visibleDomainIDs(c)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 	opts, err := m.svc.PointOptions(c.Request.Context(), domainID)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.OK(c, opts)
+	filtered := make([]PointOption, 0, len(opts))
+	for _, opt := range opts {
+		if visibleSet[opt.DomainID] {
+			filtered = append(filtered, opt)
+		}
+	}
+	httpx.OK(c, filtered)
 }
 
 func (m *Module) getPoint(c *gin.Context) {
