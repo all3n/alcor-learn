@@ -38,7 +38,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | 项目初始化 | verified | [0001-project-initialization](tasks/0001-project-initialization/README.md) |
 | Spec 确认与持续执行工作流 | verified | [0002-spec-execution-workflow](tasks/0002-spec-execution-workflow/README.md) |
 | 阶段性本地提交规则 | verified | [0003-stage-commit-checkpoints](tasks/0003-stage-commit-checkpoints/README.md) |
-| 可插拔内容渠道 | draft | [0004-pluggable-content-sources](tasks/0004-pluggable-content-sources/README.md) |
+| 可插拔内容渠道 | in_progress | [0004-pluggable-content-sources](tasks/0004-pluggable-content-sources/README.md) |
 
 ## 新任务流程
 
