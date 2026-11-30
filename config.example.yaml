@@ -36,3 +36,11 @@ plugins:
   abi: alcor-json-v1
   trusted_keys: {}
   registries: {}
+  update_interval: 6h
+
+content:
+  enabled: true
+  scan_interval: 1m
+  concurrency: 2
+  sync_timeout: 30s
+  lease: 2m

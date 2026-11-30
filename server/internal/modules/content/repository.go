@@ -24,6 +24,9 @@ type Repository interface {
 	CreateRun(context.Context, *SyncRun) error
 	SaveRun(context.Context, *SyncRun) error
 	ListRuns(context.Context, uint64, int) ([]SyncRun, error)
+	AcquireLease(context.Context, uint64, string, time.Time, time.Time) (bool, error)
+	ReleaseLease(context.Context, uint64, string) error
+	DueChannels(context.Context, time.Time, int) ([]Channel, error)
 }
 
 type ItemFilter struct {
@@ -130,12 +133,26 @@ func (r *gormRepository) ListRuns(ctx context.Context, channelID uint64, limit i
 	return values, err
 }
 
+func (r *gormRepository) AcquireLease(ctx context.Context, id uint64, owner string, now, until time.Time) (bool, error) {
+	result := r.conn(ctx).Model(&Channel{}).Where("id = ? AND (lease_until IS NULL OR lease_until < ?)", id, now).Updates(map[string]any{"lease_owner": owner, "lease_until": until})
+	return result.RowsAffected == 1, result.Error
+}
+
+func (r *gormRepository) ReleaseLease(ctx context.Context, id uint64, owner string) error {
+	return r.conn(ctx).Model(&Channel{}).Where("id = ? AND lease_owner = ?", id, owner).Updates(map[string]any{"lease_owner": "", "lease_until": nil}).Error
+}
+
+func (r *gormRepository) DueChannels(ctx context.Context, now time.Time, limit int) ([]Channel, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	var values []Channel
+	err := r.conn(ctx).Where("enabled = ? AND (next_sync_at IS NULL OR next_sync_at <= ?) AND (lease_until IS NULL OR lease_until < ?)", true, now, now).Order("next_sync_at ASC, id ASC").Limit(limit).Find(&values).Error
+	return values, err
+}
+
 func marshalStrings(values []string) string { raw, _ := json.Marshal(values); return string(raw) }
 func hydrateItem(value *Item) {
 	_ = json.Unmarshal([]byte(value.AuthorsJSON), &value.Authors)
 	_ = json.Unmarshal([]byte(value.TagsJSON), &value.Tags)
-}
-
-type LeaseRepository interface {
-	AcquireDue(context.Context, string, time.Time, time.Time, int) ([]Channel, error)
 }

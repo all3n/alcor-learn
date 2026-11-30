@@ -26,6 +26,7 @@ type Config struct {
 	Log       LogConfig       `mapstructure:"log"`
 	Bootstrap BootstrapConfig `mapstructure:"bootstrap"`
 	Plugins   PluginsConfig   `mapstructure:"plugins"`
+	Content   ContentConfig   `mapstructure:"content"`
 }
 
 // ServerConfig controls the HTTP server.
@@ -72,12 +73,21 @@ type BootstrapConfig struct {
 
 // PluginsConfig controls signed dynamic plugin storage and trust roots.
 type PluginsConfig struct {
-	Enabled     bool              `mapstructure:"enabled"`
-	Directory   string            `mapstructure:"directory"`
-	HostVersion string            `mapstructure:"host_version"`
-	ABI         string            `mapstructure:"abi"`
-	TrustedKeys map[string]string `mapstructure:"trusted_keys"`
-	Registries  map[string]string `mapstructure:"registries"`
+	Enabled        bool              `mapstructure:"enabled"`
+	Directory      string            `mapstructure:"directory"`
+	HostVersion    string            `mapstructure:"host_version"`
+	ABI            string            `mapstructure:"abi"`
+	TrustedKeys    map[string]string `mapstructure:"trusted_keys"`
+	Registries     map[string]string `mapstructure:"registries"`
+	UpdateInterval time.Duration     `mapstructure:"update_interval"`
+}
+
+type ContentConfig struct {
+	Enabled      bool          `mapstructure:"enabled"`
+	ScanInterval time.Duration `mapstructure:"scan_interval"`
+	Concurrency  int           `mapstructure:"concurrency"`
+	SyncTimeout  time.Duration `mapstructure:"sync_timeout"`
+	Lease        time.Duration `mapstructure:"lease"`
 }
 
 // DefaultDevSecret is only acceptable outside release mode.
@@ -117,6 +127,12 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("plugins.abi", "alcor-json-v1")
 	v.SetDefault("plugins.trusted_keys", map[string]string{})
 	v.SetDefault("plugins.registries", map[string]string{})
+	v.SetDefault("plugins.update_interval", 6*time.Hour)
+	v.SetDefault("content.enabled", true)
+	v.SetDefault("content.scan_interval", time.Minute)
+	v.SetDefault("content.concurrency", 2)
+	v.SetDefault("content.sync_timeout", 30*time.Second)
+	v.SetDefault("content.lease", 2*time.Minute)
 }
 
 // Load reads configuration. path may be empty, in which case only defaults
@@ -185,6 +201,12 @@ func (c *Config) Validate() error {
 		if name == "" || err != nil || parsed.Scheme != "https" || parsed.Host == "" {
 			errs = append(errs, fmt.Errorf("plugins.registries.%s must be an HTTPS URL", name))
 		}
+	}
+	if c.Plugins.UpdateInterval <= 0 {
+		errs = append(errs, errors.New("plugins.update_interval must be positive"))
+	}
+	if c.Content.ScanInterval <= 0 || c.Content.Concurrency < 1 || c.Content.Concurrency > 32 || c.Content.SyncTimeout <= 0 || c.Content.Lease <= c.Content.SyncTimeout {
+		errs = append(errs, errors.New("content timing/concurrency configuration is invalid"))
 	}
 	return errors.Join(errs...)
 }

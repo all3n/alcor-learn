@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -35,7 +36,7 @@ func Execute() error {
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().StringVarP(&cfgPath, "config", "c", os.Getenv("ALCOR_CONFIG"), "配置文件路径 (YAML)")
-	root.AddCommand(serveCmd(&cfgPath), migrateCmd(&cfgPath), seedCmd(&cfgPath), pluginCmd(&cfgPath), versionCmd())
+	root.AddCommand(serveCmd(&cfgPath), migrateCmd(&cfgPath), seedCmd(&cfgPath), pluginCmd(&cfgPath), contentCmd(&cfgPath), versionCmd())
 	return root.Execute()
 }
 
@@ -189,6 +190,8 @@ func serveCmd(cfgPath *string) *cobra.Command {
 				WriteTimeout: e.cfg.Server.WriteTimeout,
 			}
 			errCh := make(chan error, 1)
+			backgroundErr := make(chan error, 1)
+			go func() { backgroundErr <- a.RunBackground(ctx) }()
 			go func() {
 				e.logger.Info("server listening", "addr", srv.Addr, "version", buildinfo.Version,
 					"db", e.cfg.Database.Driver)
@@ -200,7 +203,13 @@ func serveCmd(cfgPath *string) *cobra.Command {
 
 			select {
 			case err := <-errCh:
+				stop()
 				return err
+			case err := <-backgroundErr:
+				if err != nil {
+					stop()
+					return err
+				}
 			case <-ctx.Done():
 			}
 			e.logger.Info("shutting down")
@@ -209,6 +218,32 @@ func serveCmd(cfgPath *string) *cobra.Command {
 			return srv.Shutdown(shutdownCtx)
 		},
 	}
+}
+
+func contentCmd(cfgPath *string) *cobra.Command {
+	root := &cobra.Command{Use: "content", Short: "管理外部学习内容"}
+	root.AddCommand(&cobra.Command{Use: "sync <channel-id>", Args: cobra.ExactArgs(1), Short: "立即同步一个内容渠道", RunE: func(cmd *cobra.Command, args []string) error {
+		id, err := strconv.ParseUint(args[0], 10, 64)
+		if err != nil || id == 0 {
+			return fmt.Errorf("channel-id must be a positive integer")
+		}
+		e, err := load(*cfgPath)
+		if err != nil {
+			return err
+		}
+		defer database.Close(e.db)
+		if err := migration.New(e.db).Up(); err != nil {
+			return err
+		}
+		run, err := app.New(e.cfg, e.db, e.logger).Services.Content.Sync(cmd.Context(), id, "manual")
+		if err != nil {
+			return err
+		}
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(run)
+	}})
+	return root
 }
 
 func migrateCmd(cfgPath *string) *cobra.Command {

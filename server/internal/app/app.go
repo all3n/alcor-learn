@@ -18,6 +18,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/middleware"
 	"github.com/all3n/alcor-learn/server/internal/module"
 	"github.com/all3n/alcor-learn/server/internal/modules/auth"
+	"github.com/all3n/alcor-learn/server/internal/modules/content"
 	"github.com/all3n/alcor-learn/server/internal/modules/dashboard"
 	"github.com/all3n/alcor-learn/server/internal/modules/knowledge"
 	"github.com/all3n/alcor-learn/server/internal/modules/learning"
@@ -36,18 +37,21 @@ type Services struct {
 	Learning  learning.Service
 	Mastery   mastery.Service
 	Plugins   plugins.Service
+	Content   content.Service
 }
 
 // App holds the wired application.
 type App struct {
-	Config   *config.Config
-	DB       *gorm.DB
-	Logger   *slog.Logger
-	Services Services
-	Tokens   *authn.TokenManager
-	modules  []module.Module
-	graph    *knowledge.GraphService
-	dash     *dashboard.Service
+	Config        *config.Config
+	DB            *gorm.DB
+	Logger        *slog.Logger
+	Services      Services
+	Tokens        *authn.TokenManager
+	modules       []module.Module
+	graph         *knowledge.GraphService
+	dash          *dashboard.Service
+	contentRunner *content.Runner
+	pluginUpdater *plugins.Updater
 }
 
 // New wires the application. It does not run migrations.
@@ -69,11 +73,17 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 		registries[name] = plugins.HTTPRegistry{BaseURL: baseURL}
 	}
 	pluginService := plugins.NewService(plugins.NewRepository(db), tx, plugins.Verifier{Trust: trust, HostVersion: hostVersion, ABI: cfg.Plugins.ABI, Catalog: plugins.NewCatalog()}, cfg.Plugins.Directory, registries)
+	contentRepo := content.NewRepository(db)
+	fetcher := content.NewSafeFetcher(nil, cfg.Content.SyncTimeout)
+	sources := content.NewRegistry(pluginService, map[string]content.Source{content.BuiltinFeed: content.NewFeedSource(fetcher), content.BuiltinArxiv: content.NewArxivSource(fetcher)})
+	contentService := content.NewService(contentRepo, tx, sources, cfg.Content.SyncTimeout, cfg.Content.Lease)
+	contentRunner := content.NewRunner(contentRepo, contentService, cfg.Content.ScanInterval, cfg.Content.Concurrency, func(message string, values ...any) { logger.Error(message, values...) })
+	pluginUpdater := plugins.NewUpdater(pluginService, cfg.Plugins.UpdateInterval, func(message string, values ...any) { logger.Warn(message, values...) })
 
 	a := &App{
 		Config: cfg, DB: db, Logger: logger, Tokens: tokens,
-		Services: Services{Users: users, Knowledge: know, Learning: learn, Mastery: mast, Plugins: pluginService},
-		graph:    graph, dash: dash,
+		Services: Services{Users: users, Knowledge: know, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService},
+		graph:    graph, dash: dash, contentRunner: contentRunner, pluginUpdater: pluginUpdater,
 	}
 	// Register new modules here.
 	a.modules = []module.Module{
@@ -85,6 +95,36 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 		dashboard.NewModule(dash),
 	}
 	return a
+}
+
+func (a *App) RunBackground(ctx context.Context) error {
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errCh := make(chan error, 2)
+	started := 0
+	if a.Config.Content.Enabled {
+		started++
+		go func() { errCh <- a.contentRunner.Run(runCtx) }()
+	}
+	if a.Config.Plugins.Enabled {
+		started++
+		go func() { errCh <- a.pluginUpdater.Run(runCtx) }()
+	}
+	if started == 0 {
+		<-ctx.Done()
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		cancel()
+		for range started {
+			<-errCh
+		}
+		return nil
+	case err := <-errCh:
+		cancel()
+		return err
+	}
 }
 
 // Bootstrap performs idempotent start-up tasks such as creating the first admin.

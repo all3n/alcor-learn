@@ -25,6 +25,7 @@ type Service interface {
 	InstallDirectory(context.Context, string, bool, uint64, string) (InstallationDTO, error)
 	InstallFromRegistry(context.Context, string, string, string, bool, uint64) (InstallationDTO, error)
 	CheckUpdate(context.Context, string) (RegistryEntry, bool, error)
+	ApplyUpdate(context.Context, string, uint64) (InstallationDTO, bool, error)
 	Approve(context.Context, string, string, uint64) (InstallationDTO, error)
 	SetEnabled(context.Context, string, bool) (InstallationDTO, error)
 	SetUpdatePolicy(context.Context, string, string) (InstallationDTO, error)
@@ -180,6 +181,69 @@ func (s *service) CheckUpdate(ctx context.Context, id string) (RegistryEntry, bo
 	}
 	entry, found := SelectUpdate(installation.CurrentVersion, installation.UpdatePolicy, entries)
 	return entry, found, nil
+}
+
+func (s *service) ApplyUpdate(ctx context.Context, id string, actor uint64) (InstallationDTO, bool, error) {
+	installation, err := s.repo.GetInstallation(ctx, id)
+	if err != nil {
+		return InstallationDTO{}, false, err
+	}
+	entry, found, err := s.CheckUpdate(ctx, id)
+	if err != nil || !found {
+		return InstallationDTO{}, false, err
+	}
+	registry := s.registries[installation.Registry]
+	dir, cleanup, err := registry.FetchPackage(ctx, id, entry.Version)
+	if err != nil {
+		return InstallationDTO{}, false, err
+	}
+	defer cleanup()
+	pkg, err := s.verifier.LoadDirectory(dir)
+	if err != nil {
+		return InstallationDTO{}, false, err
+	}
+	currentRecord, err := s.repo.GetVersion(ctx, id, installation.CurrentVersion)
+	if err != nil {
+		return InstallationDTO{}, false, err
+	}
+	currentManifest, err := ParseManifest([]byte(currentRecord.Manifest))
+	if err != nil {
+		return InstallationDTO{}, false, err
+	}
+	if permissionsExpanded(currentManifest.Permissions, pkg.Manifest.Permissions) {
+		dto, installErr := s.InstallDirectory(ctx, dir, false, actor, installation.Registry)
+		if installErr != nil {
+			return InstallationDTO{}, false, installErr
+		}
+		return dto, false, errs.ErrConflict.WithMessage("新版本扩大了权限，已安装但需要管理员批准")
+	}
+	dto, err := s.InstallDirectory(ctx, dir, true, actor, installation.Registry)
+	return dto, err == nil, err
+}
+
+func permissionsExpanded(old, next Permissions) bool {
+	if next.KVMaxBytes > old.KVMaxBytes || (next.Schedule && !old.Schedule) || next.Budget.MemoryMiB > old.Budget.MemoryMiB || next.Budget.MaxInputBytes > old.Budget.MaxInputBytes || next.Budget.MaxOutputBytes > old.Budget.MaxOutputBytes || next.Budget.Timeout > old.Budget.Timeout {
+		return true
+	}
+	contains := func(values []string, wanted string) bool {
+		for _, value := range values {
+			if value == wanted {
+				return true
+			}
+		}
+		return false
+	}
+	for _, domain := range next.NetworkDomains {
+		if !contains(old.NetworkDomains, domain) {
+			return true
+		}
+	}
+	for _, secret := range next.SecretRefs {
+		if !contains(old.SecretRefs, secret) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *service) Approve(ctx context.Context, id, version string, actor uint64) (InstallationDTO, error) {

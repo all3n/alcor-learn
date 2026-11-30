@@ -136,6 +136,18 @@ func TestSelectUpdateRespectsPolicy(t *testing.T) {
 	assert.False(t, ok)
 }
 
+func TestPermissionsExpanded(t *testing.T) {
+	base := testManifest().Permissions
+	same := base
+	assert.False(t, permissionsExpanded(base, same))
+	expanded := base
+	expanded.NetworkDomains = []string{"news.example.com"}
+	assert.True(t, permissionsExpanded(base, expanded))
+	expanded = base
+	expanded.Budget.MemoryMiB++
+	assert.True(t, permissionsExpanded(base, expanded))
+}
+
 func zipPackage(t *testing.T, dir string) []byte {
 	t.Helper()
 	var output bytes.Buffer
