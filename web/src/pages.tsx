@@ -60,6 +60,7 @@ export function LoginPage() {
 export function DashboardPage() {
   const { activeUser } = useAuth()
   const { data, isLoading } = useQuery({ queryKey: ['overview', activeUser?.id], queryFn: api.overview })
+  const languages = useQuery({ queryKey: ['language-overview', activeUser?.id], queryFn: api.languageOverview })
   if (isLoading) return <div className="page-loading">正在整理学习档案…</div>
   if (!data) return <Empty description="暂无概览数据" />
   const focusSet = new Set(activeUser?.focus_domain_ids || [])
@@ -93,6 +94,33 @@ export function DashboardPage() {
       <Col xs={24} xl={10}><section className="panel"><div className="section-heading"><Title level={4}>掌握等级</Title><Text type="secondary">共 {data.total_points} 个知识点</Text></div><ReactECharts option={distribution} className="chart-lg" /></section></Col>
       <Col xs={24} lg={12}><section className="panel"><div className="section-heading"><Title level={4}>到期复习</Title><Text type="secondary">按计划时间排序</Text></div>{data.due_list.length ? <div className="compact-list">{data.due_list.map((item) => <div key={item.point_id}><span><CheckCircleOutlined /> 知识点 #{item.point_id}</span><Tag color={levelMeta[item.level].color}>{levelMeta[item.level].name} · {item.effective_score.toFixed(0)}%</Tag></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前没有到期复习" />}</section></Col>
       <Col xs={24} lg={12}><section className="panel"><div className="section-heading"><Title level={4}>近期学习</Title><Text type="secondary">连续学习 {data.learning.streak_days} 天</Text></div>{data.recent_logs.length ? <div className="compact-list">{data.recent_logs.map((item) => <div key={item.id}><span><strong>{item.title}</strong><small>{dayjs(item.studied_at).format('MM月DD日')} · {item.duration_minutes} 分钟</small></span><Tag>{logTypes.find((x) => x.value === item.type)?.label}</Tag></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有学习记录" />}</section></Col>
+      {Boolean(languages.data?.length) && (
+        <Col xs={24}>
+          <section className="panel">
+            <div className="section-heading">
+              <Title level={4}>多语种学习衡量指标 (英语 / 俄语等)</Title>
+              <Text type="secondary">词汇量 · 语法掌握度 · CEFR 等级</Text>
+            </div>
+            <Row gutter={[16, 16]}>
+              {languages.data!.map((lang) => (
+                <Col xs={24} md={12} xl={8} key={lang.profile.language_code}>
+                  <Card size="small" title={<strong>{lang.profile.language_name}</strong>} extra={<Tag color="blue">{lang.profile.current_level} → {lang.profile.target_level}</Tag>}>
+                    <Flex justify="space-between" style={{ marginBottom: 6 }}>
+                      <Text>有效词汇量：<strong>{lang.metrics.effective_vocab_size}</strong> / {lang.profile.target_vocab_size} 词</Text>
+                      <Text>语法掌握：<strong>{lang.metrics.avg_grammar_score}%</strong></Text>
+                    </Flex>
+                    <Progress percent={Math.round(lang.metrics.vocab_progress_pct)} size="small" strokeColor="#0f766e" />
+                    <Flex justify="space-between" style={{ marginTop: 6 }}>
+                      <Text type="secondary">词本已掌握 {lang.metrics.mastered_vocab_count} · 待复习 {lang.metrics.due_vocab_count}</Text>
+                      <Text type="secondary">综合指数 {lang.metrics.overall_proficiency}</Text>
+                    </Flex>
+                  </Card>
+                </Col>
+              ))}
+            </Row>
+          </section>
+        </Col>
+      )}
     </Row>
   </>
 }

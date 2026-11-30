@@ -19,6 +19,11 @@ export type PluginOperation = Schema['PluginOperation']
 export type ContentChannel = Schema['ContentChannel']
 export type ContentItem = Schema['ContentItem']
 export type ContentSyncRun = Schema['ContentSyncRun']
+export type LanguageProfile = Schema['LanguageProfile']
+export type LanguageMetrics = Schema['LanguageMetrics']
+export type LanguageSummary = Schema['LanguageSummary']
+export type LanguageVocabItem = Schema['LanguageVocabItem']
+export type LanguageGrammarTopic = Schema['LanguageGrammarTopic']
 
 export type Page<T> = { items: T[]; total: number; page: number; page_size: number }
 
@@ -135,6 +140,33 @@ export const api = {
     request<void>(`/knowledge/custom/points/${id}`, { method: 'DELETE' }),
   applyKnowledgeTemplate: (template: 'child_k12' | 'adult_career') =>
     request<Domain[]>('/knowledge/templates/apply', { method: 'POST', body: JSON.stringify({ template }) }),
+  languageOverview: () => request<LanguageSummary[]>('/language/overview'),
+  createLanguageProfile: (body: Record<string, unknown>) =>
+    request<LanguageSummary>('/language/profiles', { method: 'POST', body: JSON.stringify(body) }),
+  updateLanguageProfile: (code: string, body: Record<string, unknown>) =>
+    request<LanguageSummary>(`/language/profiles/${encodeURIComponent(code)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteLanguageProfile: (code: string) =>
+    request<void>(`/language/profiles/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+  applyLanguageTemplate: (template: 'en_kid' | 'en_adult' | 'ru_foundation') =>
+    request<LanguageSummary>('/language/templates/apply', { method: 'POST', body: JSON.stringify({ template }) }),
+  languageVocab: (query: Record<string, unknown> = {}) =>
+    request<Page<LanguageVocabItem>>('/language/vocab', { query }),
+  createLanguageVocab: (body: Record<string, unknown>) =>
+    request<LanguageVocabItem>('/language/vocab', { method: 'POST', body: JSON.stringify(body) }),
+  updateLanguageVocab: (id: number, body: Record<string, unknown>) =>
+    request<LanguageVocabItem>(`/language/vocab/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  reviewLanguageVocab: (id: number, outcome: 'known' | 'fuzzy' | 'forgot') =>
+    request<LanguageVocabItem>(`/language/vocab/${id}/review`, { method: 'POST', body: JSON.stringify({ outcome }) }),
+  deleteLanguageVocab: (id: number) =>
+    request<void>(`/language/vocab/${id}`, { method: 'DELETE' }),
+  languageGrammar: (query: Record<string, unknown> = {}) =>
+    request<LanguageGrammarTopic[]>('/language/grammar', { query }),
+  createLanguageGrammar: (body: Record<string, unknown>) =>
+    request<LanguageGrammarTopic>('/language/grammar', { method: 'POST', body: JSON.stringify(body) }),
+  updateLanguageGrammar: (id: number, body: Record<string, unknown>) =>
+    request<LanguageGrammarTopic>(`/language/grammar/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteLanguageGrammar: (id: number) =>
+    request<void>(`/language/grammar/${id}`, { method: 'DELETE' }),
   points: (query: Record<string, unknown> = {}) => request<Page<Point>>('/knowledge/points', { query }),
   pointOptions: (domainId?: number) => request<PointOption[]>('/knowledge/points/options', { query: { domain_id: domainId } }),
   graph: (domainId?: number) => request<Graph>('/knowledge/graph', { query: { domain_id: domainId } }),

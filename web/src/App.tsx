@@ -4,7 +4,7 @@ import { Alert, App as AntApp, Avatar, Button, Drawer, Dropdown, Layout, Menu, S
 import {
   ApartmentOutlined, BarChartOutlined, BookOutlined, DatabaseOutlined, LogoutOutlined,
   MenuFoldOutlined, MenuUnfoldOutlined, ReadOutlined, TeamOutlined, UserOutlined, ApiOutlined, CloudOutlined,
-  SwapOutlined,
+  SwapOutlined, GlobalOutlined,
 } from '@ant-design/icons'
 import { useAuth } from './auth'
 
@@ -24,6 +24,8 @@ const AdminContentPage = lazy(() => extensions().then((module) => ({ default: mo
 const profile = () => import('./profile')
 const ProfileFamilyPage = lazy(() => profile().then((module) => ({ default: module.ProfileFamilyPage })))
 const FamilyAcceptPage = lazy(() => profile().then((module) => ({ default: module.FamilyAcceptPage })))
+const language = () => import('./language')
+const LanguageLearningPage = lazy(() => language().then((module) => ({ default: module.LanguageLearningPage })))
 
 const { Header, Sider, Content } = Layout
 
@@ -38,6 +40,7 @@ function ProtectedApp() {
 
   const items = [
     { key: '/', icon: <BarChartOutlined />, label: '学习概览' },
+    { key: '/language', icon: <GlobalOutlined />, label: '语言学习' },
     { key: '/graph', icon: <ApartmentOutlined />, label: '知识图谱' },
     { key: '/learning', icon: <BookOutlined />, label: '学习记录' },
     { key: '/mastery', icon: <ReadOutlined />, label: '掌握度' },
@@ -119,6 +122,7 @@ function ProtectedApp() {
         <Content className="page-content"><Suspense fallback={<div className="page-loading">正在加载…</div>}>
           <Routes>
             <Route path="/" element={<DashboardPage />} />
+            <Route path="/language" element={<LanguageLearningPage />} />
             <Route path="/graph" element={<GraphPage />} />
             <Route path="/learning" element={<LearningPage />} />
             <Route path="/mastery" element={<MasteryPage />} />
