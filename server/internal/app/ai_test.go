@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -19,8 +20,15 @@ func TestAIFamilyPerspectiveAndPlanActions(t *testing.T) {
 			} `json:"messages"`
 		}
 		require.NoError(t, json.NewDecoder(request.Body).Decode(&body))
-		require.Contains(t, body.Messages[1].Content, "小宝")
-		require.Contains(t, body.Messages[1].Content, "primary")
+		if strings.Contains(body.Messages[1].Content, "adult-case") {
+			require.Contains(t, body.Messages[1].Content, "adult")
+			require.Contains(t, body.Messages[1].Content, "架构设计")
+			require.Contains(t, body.Messages[1].Content, "effective_vocab_size")
+			require.Contains(t, body.Messages[1].Content, `"language_code":"ru"`)
+		} else {
+			require.Contains(t, body.Messages[1].Content, "小宝")
+			require.Contains(t, body.Messages[1].Content, "primary")
+		}
 		require.NotContains(t, body.Messages[1].Content, "password")
 		items := []ai.PlanItem{}
 		for day := 1; day <= 7; day++ {
@@ -55,6 +63,18 @@ func TestAIFamilyPerspectiveAndPlanActions(t *testing.T) {
 	require.Equal(t, 200, ownList.Status)
 	require.Contains(t, string(ownList.Data), `"total":0`)
 	path := "/ai/artifacts/" + strconv.FormatUint(artifact.ID, 10)
+	require.Equal(t, 201, h.do("POST", "/auth/register", "", map[string]string{"username": "ai-viewer", "password": "viewer-pass-123"}).Status)
+	viewer := h.login("ai-viewer", "viewer-pass-123")
+	shareResponse := h.do("POST", "/family/shares", admin, map[string]any{"target_user_id": child.ID, "permission": "viewer"})
+	require.Equal(t, 201, shareResponse.Status, shareResponse.Error)
+	share := decode[struct {
+		Token string `json:"token"`
+	}](t, shareResponse)
+	require.Equal(t, 200, h.do("POST", "/family/shares/accept", viewer, map[string]string{"token": share.Token}).Status)
+	require.Equal(t, 200, h.doActAs("GET", path, viewer, child.ID, nil).Status)
+	require.Equal(t, 403, h.doActAs("POST", "/ai/generate", viewer, child.ID, map[string]any{"kind": "personal_report"}).Status)
+	require.Equal(t, 403, h.doActAs("DELETE", path, viewer, child.ID, nil).Status)
+	require.Equal(t, 403, h.doActAs("PUT", path+"/plan-items", viewer, child.ID, map[string]any{"index": 0, "done": true}).Status)
 	require.Equal(t, 404, h.do("GET", path, admin, nil).Status)
 	for range 2 {
 		result := h.doActAs("PUT", path+"/plan-items", admin, child.ID, map[string]any{"index": 0, "done": true, "record_learning": true})
@@ -66,4 +86,10 @@ func TestAIFamilyPerspectiveAndPlanActions(t *testing.T) {
 	require.Equal(t, 422, h.doActAs("PUT", path+"/plan-items", admin, child.ID, map[string]any{"index": 0}).Status)
 	require.Equal(t, 204, h.doActAs("DELETE", path, admin, child.ID, nil).Status)
 	require.Equal(t, 404, h.doActAs("GET", path, admin, child.ID, nil).Status)
+	require.Equal(t, 200, h.do("PUT", "/auth/profile", admin, map[string]any{"learner_stage": "adult", "learning_goal": "架构设计"}).Status)
+	for _, template := range []string{"en_adult", "ru_foundation"} {
+		require.Equal(t, 200, h.do("POST", "/language/templates/apply", admin, map[string]string{"template": template}).Status)
+	}
+	adult := h.do("POST", "/ai/generate", admin, map[string]any{"kind": "personal_report", "focus": "adult-case"})
+	require.Equal(t, 201, adult.Status, adult.Error)
 }

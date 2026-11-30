@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 )
 
 // EnvPrefix is the prefix for environment overrides, e.g. ALCOR_DATABASE_DRIVER.
@@ -30,17 +31,17 @@ const DefaultUserConfigDirRel = ".config/alcor-learn"
 
 // Config is the root configuration object.
 type Config struct {
-	Server    ServerConfig                 `mapstructure:"server"`
-	Database  DatabaseConfig               `mapstructure:"database"`
-	Auth      AuthConfig                   `mapstructure:"auth"`
-	Log       LogConfig                    `mapstructure:"log"`
-	Bootstrap BootstrapConfig              `mapstructure:"bootstrap"`
-	Plugins   PluginsConfig                `mapstructure:"plugins"`
-	Content   ContentConfig                `mapstructure:"content"`
-	LLM       map[string]any               `mapstructure:"llm"`
-	Providers map[string]LLMProviderConfig `mapstructure:"-"`
-	LLMDefault string                      `mapstructure:"-"`
-	LLMTimeout time.Duration               `mapstructure:"-"`
+	Server     ServerConfig                 `mapstructure:"server"`
+	Database   DatabaseConfig               `mapstructure:"database"`
+	Auth       AuthConfig                   `mapstructure:"auth"`
+	Log        LogConfig                    `mapstructure:"log"`
+	Bootstrap  BootstrapConfig              `mapstructure:"bootstrap"`
+	Plugins    PluginsConfig                `mapstructure:"plugins"`
+	Content    ContentConfig                `mapstructure:"content"`
+	LLM        map[string]any               `mapstructure:"llm"`
+	Providers  map[string]LLMProviderConfig `mapstructure:"-"`
+	LLMDefault string                       `mapstructure:"-"`
+	LLMTimeout time.Duration                `mapstructure:"-"`
 }
 
 // LLMProviderConfig configures one LLM provider (first-level key under llm:).
@@ -210,7 +211,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("server.serve_web", true)
 	v.SetDefault("server.cors_origins", []string{})
 	v.SetDefault("server.read_timeout", 15*time.Second)
-	v.SetDefault("server.write_timeout", 90*time.Second)
+	v.SetDefault("server.write_timeout", 120*time.Second)
 	v.SetDefault("server.shutdown_timeout", 10*time.Second)
 
 	v.SetDefault("database.driver", "sqlite")
@@ -312,9 +313,13 @@ func ParseSecretFile(secretPath string) (map[string]string, error) {
 // Environment variable KEY takes precedence; if unset/empty, secrets[KEY] is used;
 // if still missing/empty, an error naming only KEY is returned immediately.
 func InterpolateSecrets(raw []byte, secrets map[string]string) ([]byte, error) {
+	var document yaml.Node
+	if err := yaml.Unmarshal(raw, &document); err != nil {
+		return nil, errors.New("invalid YAML configuration")
+	}
 	var missing []string
 	seenMissing := map[string]bool{}
-	replaced := envPlaceholderPattern.ReplaceAllFunc(raw, func(match []byte) []byte {
+	replace := func(match []byte) []byte {
 		sub := envPlaceholderPattern.FindSubmatch(match)
 		if len(sub) < 2 {
 			return match
@@ -333,11 +338,21 @@ func InterpolateSecrets(raw []byte, secrets map[string]string) ([]byte, error) {
 			missing = append(missing, key)
 		}
 		return match
-	})
+	}
+	var walk func(*yaml.Node)
+	walk = func(node *yaml.Node) {
+		if node.Kind == yaml.ScalarNode && node.Tag == "!!str" {
+			node.Value = string(envPlaceholderPattern.ReplaceAllFunc([]byte(node.Value), replace))
+		}
+		for _, child := range node.Content {
+			walk(child)
+		}
+	}
+	walk(&document)
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("missing required secret or environment variable: %s", strings.Join(missing, ", "))
 	}
-	return replaced, nil
+	return yaml.Marshal(&document)
 }
 
 func resolveSecretFiles(configPath string) (map[string]string, error) {
@@ -383,9 +398,18 @@ func Load(path string) (*Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read config %q: %w", path, err)
 		}
-		secrets, err := resolveSecretFiles(path)
-		if err != nil {
-			return nil, err
+		secrets := map[string]string{}
+		needsSecrets := false
+		for _, match := range envPlaceholderPattern.FindAllSubmatch(raw, -1) {
+			if strings.TrimSpace(os.Getenv(string(match[1]))) == "" {
+				needsSecrets = true
+			}
+		}
+		if needsSecrets {
+			secrets, err = resolveSecretFiles(path)
+			if err != nil {
+				return nil, err
+			}
 		}
 		interpolated, err := InterpolateSecrets(raw, secrets)
 		if err != nil {
@@ -393,13 +417,13 @@ func Load(path string) (*Config, error) {
 		}
 		v.SetConfigType("yaml")
 		if err := v.ReadConfig(bytes.NewReader(interpolated)); err != nil {
-			return nil, fmt.Errorf("parse config %q: %w", path, err)
+			return nil, errors.New("invalid configuration structure")
 		}
 	}
 
 	var cfg Config
 	if err := v.Unmarshal(&cfg); err != nil {
-		return nil, fmt.Errorf("decode config: %w", err)
+		return nil, errors.New("invalid configuration field type")
 	}
 	cfg.parseLLMProviders()
 	if err := cfg.Validate(); err != nil {
@@ -527,7 +551,7 @@ func (c *Config) Validate() error {
 	switch c.Server.Mode {
 	case "debug", "release", "test":
 	default:
-		errs = append(errs, fmt.Errorf("server.mode must be debug|release|test, got %q", c.Server.Mode))
+		errs = append(errs, errors.New("server.mode must be debug|release|test"))
 	}
 	if c.Database.Driver == "" {
 		errs = append(errs, errors.New("database.driver is required"))

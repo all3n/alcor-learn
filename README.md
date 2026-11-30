@@ -34,6 +34,26 @@ make build VERSION=v0.1.0
 
 `make build` 将 React 产物嵌入 Go 二进制。生产环境必须通过环境变量覆盖 `ALCOR_AUTH_JWT_SECRET` 和 `ALCOR_BOOTSTRAP_ADMIN_PASSWORD`。
 
+## AI 导师与学习计划
+
+侧栏“AI 导师与计划”根据当前用户或家庭子账号的年龄、学习阶段、目标、知识掌握度、学习投入和语言指标生成四类内容：个人诊断、7/14/30 天学习计划、语言专项提升、自定义分析。报告保留历史；计划任务可勾选，也可完成并一次性记入学习记录。陪伴只读账号可查看，协同管理账号可生成与修改。
+
+默认读取 `~/.config/alcor-learn/config.yaml`，显式 `--config` 或 `ALCOR_CONFIG` 可覆盖路径。在配置中启用 Provider：
+
+```yaml
+llm:
+  default: deepseek/deepseek-chat
+  timeout: 90s
+  deepseek:
+    base_url: https://api.deepseek.com/v1
+    api_key: '${env:DEEPSEEK_API_KEY}'
+    models: [deepseek-chat, deepseek-reasoner]
+```
+
+`${env:KEY}` 优先使用非空环境变量，否则查配置同目录 `config.secret`，再回退到用户配置目录的 `config.secret`。密钥文件使用 `KEY=VALUE`，支持 `export` 和引号；缺少非空值时启动失败。建议密钥文件权限为 `0600`，不要加入版本管理。密钥作为 YAML 字符串插值，包含引号或换行也不会改变配置结构；解析错误不会回显值。
+
+支持 OpenAI 兼容 `/chat/completions` Provider；界面以 `provider/model` 标识切换。生成时会向所选 Provider 发送学情摘要和关注重点，界面会提示。模型接口不返回 API Key 或内部服务地址。没有配置模型时可继续使用其他功能并查看历史报告。服务器 `write_timeout` 应大于 `llm.timeout`（示例为 120s 与 90s）。
+
 ## 内容来源
 
 后台“内容渠道”可以配置：

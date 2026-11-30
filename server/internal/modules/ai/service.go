@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 type ContextReader interface {
@@ -37,7 +38,7 @@ func (s *Service) Models() any {
 		Enabled bool                        `json:"enabled"`
 		Default string                      `json:"default_model"`
 		Models  []config.LLMModelDescriptor `json:"models"`
-	}{len(s.cfg.AvailableModels()) > 0, s.cfg.LLMDefault, s.cfg.AvailableModels()}
+	}{len(s.cfg.AvailableModels()) > 0, s.cfg.DefaultModelID(), s.cfg.AvailableModels()}
 }
 func (s *Service) Preview(ctx context.Context, userID uint64) (any, error) {
 	return s.reader.Preview(ctx, userID)
@@ -56,7 +57,7 @@ func (s *Service) Generate(ctx context.Context, userID uint64, input GenerateInp
 		return nil, errs.ErrBadRequest
 	}
 	if input.Model == "" {
-		input.Model = s.cfg.LLMDefault
+		input.Model = s.cfg.DefaultModelID()
 	}
 	var selected *config.LLMModelDescriptor
 	for _, model := range s.cfg.AvailableModels() {
@@ -100,7 +101,7 @@ func (s *Service) Generate(ctx context.Context, userID uint64, input GenerateInp
 		output = strings.TrimPrefix(output, "```")
 		output = strings.TrimSuffix(output, "```")
 	}
-	if json.Unmarshal([]byte(output), &generated) != nil || strings.TrimSpace(generated.Title) == "" || len(generated.Title) > 1024 || strings.TrimSpace(generated.Content) == "" || len(generated.Content) > 256*1024 || len(generated.Items) > 300 {
+	if json.Unmarshal([]byte(output), &generated) != nil || strings.TrimSpace(generated.Title) == "" || utf8.RuneCountInString(generated.Title) > 256 || strings.TrimSpace(generated.Content) == "" || len(generated.Content) > 256*1024 || len(generated.Items) > 300 {
 		return nil, errs.ErrInternal.WithMessage("模型输出不符合报告格式，请重试")
 	}
 	if generated.Items == nil {
@@ -110,7 +111,7 @@ func (s *Service) Generate(ctx context.Context, userID uint64, input GenerateInp
 		days := map[int]bool{}
 		for index := range generated.Items {
 			item := &generated.Items[index]
-			if strings.TrimSpace(item.Title) == "" || len(item.Title) > 2048 || item.Day < 1 || item.Day > input.Days || item.DurationMinutes < 1 || item.DurationMinutes > 480 {
+			if strings.TrimSpace(item.Title) == "" || utf8.RuneCountInString(item.Title) > 128 || item.Day < 1 || item.Day > input.Days || item.DurationMinutes < 1 || item.DurationMinutes > 480 {
 				return nil, errs.ErrInternal.WithMessage("模型计划任务无效，请重试")
 			}
 			item.Done = false

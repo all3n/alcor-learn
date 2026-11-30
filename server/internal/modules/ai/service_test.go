@@ -9,6 +9,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/migration"
 	"github.com/all3n/alcor-learn/server/internal/pkg/httpx"
 	"github.com/stretchr/testify/require"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -79,6 +80,8 @@ func TestGenerationLifecycleAndFailureIsolation(t *testing.T) {
 		_, err = svc.Get(ctx, 43, report.ID)
 		require.Error(t, err)
 	}
+	_, err = svc.Generate(ctx, 42, GenerateInput{Kind: "study_plan", Days: 7})
+	require.Error(t, err)
 	mode = "plan"
 	plan, err := svc.Generate(ctx, 42, GenerateInput{Kind: "study_plan", Days: 7})
 	require.NoError(t, err)
@@ -110,4 +113,30 @@ func TestGenerationLifecycleAndFailureIsolation(t *testing.T) {
 	require.NoError(t, svc.Delete(ctx, 42, plan.ID))
 	_, err = svc.Generate(ctx, 42, GenerateInput{Kind: "personal_report", Model: "other/model"})
 	require.Error(t, err)
+}
+
+func TestClientCancellationAndResponseLimits(t *testing.T) {
+	for _, mode := range []string{"cancel", "oversize", "truncated"} {
+		t.Run(mode, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				_, _ = io.Copy(io.Discard, request.Body)
+				switch mode {
+				case "cancel":
+					select {
+					case <-request.Context().Done():
+					case <-time.After(time.Second):
+					}
+				case "oversize":
+					_, _ = writer.Write([]byte(strings.Repeat("x", 2*1024*1024+1)))
+				case "truncated":
+					_, _ = writer.Write([]byte(`{"choices":[{"message":{"content":"{}"},"finish_reason":"length"}]}`))
+				}
+			}))
+			defer upstream.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			_, err := (Client{}).Generate(ctx, config.LLMProviderConfig{BaseURL: upstream.URL}, "model", map[string]any{}, GenerateInput{})
+			require.Error(t, err)
+		})
+	}
 }

@@ -51,6 +51,7 @@
 - 修改 `api/openapi.yaml`、`web/src/api/schema.d.ts`、`web/src/api/client.ts`
 - 新增 `web/src/ai.tsx`，修改 `web/src/App.tsx`
 - 修改 `config.example.yaml`、`README.md`、`specs/README.md`、`specs/tasks/0007-ai-learning-copilot/*.md`
+- 安全复核补充 `.gitignore`（排除 `config.secret`）；AI 模块增加 `context.go`（窄接口上下文组装），应用集成用例独立放在 `server/internal/app/ai_test.go`，均属于已确认功能范围。
 
 ## 回滚
 

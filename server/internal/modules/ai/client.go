@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 )
 
 type Generator interface {
@@ -35,7 +34,7 @@ func (client Client) Generate(ctx context.Context, provider config.LLMProviderCo
 	req.Header.Set("Authorization", "Bearer "+provider.APIKey)
 	httpClient := client.HTTP
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		httpClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	response, err := httpClient.Do(req)
 	if err != nil {

@@ -24,6 +24,7 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadFileAndEnvOverride(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("HOME", dir)
 	path := filepath.Join(dir, "config.yaml")
 	require.NoError(t, os.WriteFile(path, []byte("server:\n  addr: \":9000\"\ndatabase:\n  driver: mysql\n  dsn: x\n"), 0o600))
 	t.Setenv("ALCOR_DATABASE_DRIVER", "postgres")
@@ -35,10 +36,53 @@ func TestLoadFileAndEnvOverride(t *testing.T) {
 }
 
 func TestValidateRejectsDefaultSecretInRelease(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("ALCOR_SERVER_MODE", "release")
 	_, err := Load("")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "jwt_secret")
+}
+
+func TestSecretsAreLiteralYAMLValuesAndErrorsAreSafe(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	path := filepath.Join(dir, "config.yaml")
+	secret := "token'\nserver:\n  mode: release\n# injected"
+	t.Setenv("FIXTURE_LITERAL_KEY", secret)
+	require.NoError(t, os.WriteFile(path, []byte("llm:\n  deepseek:\n    api_key: '${env:FIXTURE_LITERAL_KEY}'\n"), 0600))
+	cfg, err := Load(path)
+	require.NoError(t, err)
+	require.Equal(t, secret, cfg.Providers["deepseek"].APIKey)
+	require.Equal(t, "debug", cfg.Server.Mode)
+	require.NoError(t, os.WriteFile(path, []byte("server:\n  write_timeout: '${env:FIXTURE_LITERAL_KEY}'\n"), 0600))
+	_, err = Load(path)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "token")
+}
+
+func TestDefaultUserConfigDiscoveryAndSecretFallback(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("ALCOR_SERVER_MODE", "debug")
+	t.Setenv("FIXTURE_USER_KEY", "")
+	configDir := filepath.Join(dir, DefaultUserConfigDirRel)
+	require.NoError(t, os.MkdirAll(configDir, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "config.secret"), []byte("export FIXTURE_USER_KEY='fixture-only'\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "config.yaml"), []byte("server:\n  addr: ':18995'\nllm:\n  deepseek:\n    api_key: '${env:FIXTURE_USER_KEY}'\n"), 0600))
+	cfg, err := Load("")
+	require.NoError(t, err)
+	require.Equal(t, ":18995", cfg.Server.Addr)
+	require.Equal(t, "fixture-only", cfg.Providers["deepseek"].APIKey)
+	explicitDir := t.TempDir()
+	explicitPath := filepath.Join(explicitDir, "config.yaml")
+	require.NoError(t, os.WriteFile(explicitPath, []byte("llm:\n  deepseek:\n    api_key: '${env:FIXTURE_USER_KEY}'\n"), 0600))
+	cfg, err = Load(explicitPath)
+	require.NoError(t, err)
+	require.Equal(t, "fixture-only", cfg.Providers["deepseek"].APIKey)
+	require.NoError(t, os.WriteFile(filepath.Join(explicitDir, "config.secret"), []byte("FIXTURE_USER_KEY=sibling-only\n"), 0600))
+	cfg, err = Load(explicitPath)
+	require.NoError(t, err)
+	require.Equal(t, "sibling-only", cfg.Providers["deepseek"].APIKey)
 }
 
 func TestPluginTrustAndRegistryValidation(t *testing.T) {
