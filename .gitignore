@@ -1,0 +1,11 @@
+.DS_Store
+.env
+bin/
+data/
+web/node_modules/
+web/dist/
+server/internal/webui/dist/*
+!server/internal/webui/dist/.keep
+*.db
+*.db-shm
+*.db-wal

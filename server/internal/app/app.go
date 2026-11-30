@@ -1,0 +1,147 @@
+// Package app is the composition root: it builds every repository, service
+// and module, wires the ports between modules and mounts the HTTP routes.
+// This is the only place that knows about all modules.
+package app
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"github.com/all3n/alcor-learn/server/internal/buildinfo"
+	"github.com/all3n/alcor-learn/server/internal/config"
+	"github.com/all3n/alcor-learn/server/internal/database"
+	"github.com/all3n/alcor-learn/server/internal/middleware"
+	"github.com/all3n/alcor-learn/server/internal/module"
+	"github.com/all3n/alcor-learn/server/internal/modules/auth"
+	"github.com/all3n/alcor-learn/server/internal/modules/dashboard"
+	"github.com/all3n/alcor-learn/server/internal/modules/knowledge"
+	"github.com/all3n/alcor-learn/server/internal/modules/learning"
+	"github.com/all3n/alcor-learn/server/internal/modules/mastery"
+	"github.com/all3n/alcor-learn/server/internal/modules/user"
+	"github.com/all3n/alcor-learn/server/internal/pkg/authn"
+	"github.com/all3n/alcor-learn/server/internal/pkg/httpx"
+	"github.com/all3n/alcor-learn/server/internal/webui"
+)
+
+// Services exposes the wired services (used by CLI commands such as seed).
+type Services struct {
+	Users     user.Service
+	Knowledge knowledge.Service
+	Learning  learning.Service
+	Mastery   mastery.Service
+}
+
+// App holds the wired application.
+type App struct {
+	Config   *config.Config
+	DB       *gorm.DB
+	Logger   *slog.Logger
+	Services Services
+	Tokens   *authn.TokenManager
+	modules  []module.Module
+	graph    *knowledge.GraphService
+	dash     *dashboard.Service
+}
+
+// New wires the application. It does not run migrations.
+func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
+	tx := database.NewTransactor(db)
+
+	users := user.NewService(user.NewRepository(db), tx)
+	knowledgeRepo := knowledge.NewRepository(db)
+	know := knowledge.NewService(knowledgeRepo, tx)
+	learn := learning.NewService(learning.NewRepository(db), know, tx, time.Local)
+	mast := mastery.NewService(mastery.NewRepository(db), know, tx)
+	graph := knowledge.NewGraphService(knowledgeRepo, mast)
+	dash := dashboard.NewService(know, learn, mast, users)
+	tokens := authn.NewTokenManager(cfg.Auth.JWTSecret, cfg.Auth.TokenTTL)
+
+	a := &App{
+		Config: cfg, DB: db, Logger: logger, Tokens: tokens,
+		Services: Services{Users: users, Knowledge: know, Learning: learn, Mastery: mast},
+		graph:    graph, dash: dash,
+	}
+	// Register new modules here.
+	a.modules = []module.Module{
+		auth.NewModule(users, tokens, auth.Options{AllowRegister: cfg.Auth.AllowRegister}),
+		user.NewModule(users),
+		knowledge.NewModule(know, graph),
+		learning.NewModule(learn),
+		mastery.NewModule(mast),
+		dashboard.NewModule(dash),
+	}
+	return a
+}
+
+// Bootstrap performs idempotent start-up tasks such as creating the first admin.
+func (a *App) Bootstrap(ctx context.Context) error {
+	b := a.Config.Bootstrap
+	created, err := a.Services.Users.EnsureAdmin(ctx, b.AdminUsername, b.AdminPassword, b.AdminEmail)
+	if err != nil {
+		return err
+	}
+	if created {
+		a.Logger.Info("bootstrap admin created", "username", b.AdminUsername)
+	}
+	return nil
+}
+
+// Handler builds the HTTP handler.
+func (a *App) Handler() http.Handler {
+	switch a.Config.Server.Mode {
+	case "release":
+		gin.SetMode(gin.ReleaseMode)
+	case "test":
+		gin.SetMode(gin.TestMode)
+	default:
+		gin.SetMode(gin.DebugMode)
+	}
+	r := gin.New()
+	r.ContextWithFallback = true
+	_ = r.SetTrustedProxies(nil)
+	r.Use(middleware.RequestID(), middleware.Recovery(a.Logger), middleware.AccessLog(a.Logger),
+		middleware.CORS(a.Config.Server.CORSOrigins))
+
+	r.GET("/healthz", a.health)
+
+	api := r.Group("/api/v1")
+	api.GET("/version", func(c *gin.Context) { httpx.OK(c, buildinfo.Get()) })
+	authed := api.Group("", middleware.Authenticate(a.Tokens, a.Services.Users))
+	routes := module.Routes{
+		Public: api,
+		Authed: authed,
+		Admin:  authed.Group("/admin", middleware.RequireAdmin()),
+	}
+	for _, m := range a.modules {
+		m.RegisterRoutes(routes)
+		a.Logger.Debug("module registered", "module", m.Name())
+	}
+
+	if a.Config.Server.ServeWeb {
+		r.NoRoute(webui.Handler())
+	} else {
+		r.NoRoute(func(c *gin.Context) {
+			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "not_found", "message": "接口不存在"}})
+		})
+	}
+	return r
+}
+
+func (a *App) health(c *gin.Context) {
+	sqlDB, err := a.DB.DB()
+	if err == nil {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+		err = sqlDB.PingContext(ctx)
+	}
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"status": "down", "error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "version": buildinfo.Version})
+}

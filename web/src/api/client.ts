@@ -1,0 +1,98 @@
+import type { components } from './schema'
+
+export type Schema = components['schemas']
+export type User = Schema['User']
+export type Domain = Schema['Domain']
+export type Point = Schema['Point']
+export type PointOption = Schema['PointOption']
+export type Relation = Schema['Relation']
+export type Graph = Schema['Graph']
+export type LearningLog = Schema['LearningLog']
+export type Mastery = Schema['Mastery']
+export type Overview = Schema['Overview']
+export type AdminStats = Schema['AdminStats']
+export type TokenResponse = Schema['TokenResponse']
+
+export type Page<T> = { items: T[]; total: number; page: number; page_size: number }
+
+const API_ROOT = '/api/v1'
+const TOKEN_KEY = 'alcor.access_token'
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly code = 'request_failed',
+    readonly requestId = '',
+  ) {
+    super(message)
+  }
+}
+
+export const tokenStore = {
+  get: () => sessionStorage.getItem(TOKEN_KEY),
+  set: (token: string) => sessionStorage.setItem(TOKEN_KEY, token),
+  clear: () => sessionStorage.removeItem(TOKEN_KEY),
+}
+
+function queryString(params?: Record<string, unknown>) {
+  if (!params) return ''
+  const search = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+  })
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
+export async function request<T>(
+  path: string,
+  options: RequestInit & { query?: Record<string, unknown> } = {},
+): Promise<T> {
+  const token = tokenStore.get()
+  const response = await fetch(`${API_ROOT}${path}${queryString(options.query)}`, {
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  })
+  if (response.status === 204) return undefined as T
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    if (response.status === 401) tokenStore.clear()
+    throw new ApiError(payload.error?.message || '请求失败', payload.error?.code, payload.request_id)
+  }
+  return payload.data as T
+}
+
+export const api = {
+  login: (body: { username: string; password: string }) =>
+    request<TokenResponse>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  register: (body: Record<string, unknown>) =>
+    request<TokenResponse>('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+  authOptions: () => request<{ allow_register: boolean }>('/auth/options'),
+  me: () => request<User>('/auth/me'),
+  overview: () => request<Overview>('/dashboard/overview'),
+  domains: () => request<Domain[]>('/knowledge/domains'),
+  points: (query: Record<string, unknown> = {}) => request<Page<Point>>('/knowledge/points', { query }),
+  pointOptions: (domainId?: number) => request<PointOption[]>('/knowledge/points/options', { query: { domain_id: domainId } }),
+  graph: (domainId?: number) => request<Graph>('/knowledge/graph', { query: { domain_id: domainId } }),
+  logs: (query: Record<string, unknown> = {}) => request<Page<LearningLog>>('/learning/logs', { query }),
+  createLog: (body: Record<string, unknown>) => request<LearningLog>('/learning/logs', { method: 'POST', body: JSON.stringify(body) }),
+  deleteLog: (id: number) => request<void>(`/learning/logs/${id}`, { method: 'DELETE' }),
+  heatmap: () => request<Schema['DailyMinutes'][]>('/learning/heatmap'),
+  masteries: (dueOnly?: boolean) => request<Mastery[]>('/mastery', { query: { due_only: dueOnly || undefined } }),
+  assess: (body: Record<string, unknown>) => request<Mastery>('/mastery/assessments', { method: 'POST', body: JSON.stringify(body) }),
+  adminStats: () => request<AdminStats>('/admin/stats'),
+  users: (query: Record<string, unknown> = {}) => request<Page<User>>('/admin/users', { query }),
+  createUser: (body: Record<string, unknown>) => request<User>('/admin/users', { method: 'POST', body: JSON.stringify(body) }),
+  updateUser: (id: number, body: Record<string, unknown>) => request<User>(`/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  createDomain: (body: Record<string, unknown>) => request<Domain>('/admin/knowledge/domains', { method: 'POST', body: JSON.stringify(body) }),
+  deleteDomain: (id: number) => request<void>(`/admin/knowledge/domains/${id}`, { method: 'DELETE' }),
+  createPoint: (body: Record<string, unknown>) => request<Point>('/admin/knowledge/points', { method: 'POST', body: JSON.stringify(body) }),
+  deletePoint: (id: number) => request<void>(`/admin/knowledge/points/${id}`, { method: 'DELETE' }),
+  relations: () => request<Relation[]>('/knowledge/relations'),
+  createRelation: (body: Record<string, unknown>) => request<Relation>('/admin/knowledge/relations', { method: 'POST', body: JSON.stringify(body) }),
+  deleteRelation: (id: number) => request<void>(`/admin/knowledge/relations/${id}`, { method: 'DELETE' }),
+}

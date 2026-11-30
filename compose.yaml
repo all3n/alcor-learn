@@ -1,0 +1,26 @@
+services:
+  alcor:
+    build:
+      context: .
+      args:
+        VERSION: ${ALCOR_VERSION:-dev}
+        COMMIT: ${ALCOR_COMMIT:-local}
+        BUILD_TIME: ${ALCOR_BUILD_TIME:-unknown}
+    image: alcor-learn:${ALCOR_VERSION:-dev}
+    restart: unless-stopped
+    ports:
+      - "${ALCOR_PORT:-8080}:8080"
+    environment:
+      ALCOR_AUTH_JWT_SECRET: ${ALCOR_AUTH_JWT_SECRET:?set ALCOR_AUTH_JWT_SECRET}
+      ALCOR_BOOTSTRAP_ADMIN_PASSWORD: ${ALCOR_BOOTSTRAP_ADMIN_PASSWORD:?set ALCOR_BOOTSTRAP_ADMIN_PASSWORD}
+      ALCOR_BOOTSTRAP_ADMIN_USERNAME: ${ALCOR_BOOTSTRAP_ADMIN_USERNAME:-admin}
+    volumes:
+      - alcor-data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/alcor", "version"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  alcor-data:

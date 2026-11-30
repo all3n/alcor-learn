@@ -1,0 +1,30 @@
+server:
+  addr: ":8080"
+  mode: release
+  serve_web: true
+  read_timeout: 15s
+  write_timeout: 30s
+  shutdown_timeout: 10s
+
+database:
+  driver: sqlite
+  dsn: /data/alcor.db
+  max_open_conns: 10
+  max_idle_conns: 5
+  conn_max_lifetime: 1h
+  auto_migrate: true
+  log_level: warn
+
+auth:
+  jwt_secret: change-through-environment
+  token_ttl: 24h
+  allow_register: false
+
+log:
+  level: info
+  format: json
+
+bootstrap:
+  admin_username: admin
+  admin_password: change-through-environment
+  admin_email: ""

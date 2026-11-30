@@ -1,0 +1,833 @@
+openapi: 3.0.3
+info:
+  title: Alcor Learn API
+  version: 0.1.0
+  description: |
+    个人学习档案、知识图谱与掌握度评估 API。
+
+    **这是契约（Single Source of Truth）**：后端实现必须与此文件一致，前端类型由
+    `pnpm -C web gen:api` 从此文件生成。修改接口时，先改 spec 与本文件，再改代码。
+
+    约定（详见 specs/tasks/0001-project-initialization/design.md）：
+    - 成功响应：`{"data": ...}`；失败响应：`{"error": {"code","message","details"}, "request_id"}`
+    - 列表分页：`?page=1&page_size=20`（最大 200），返回 `Page` 结构
+    - 时间：RFC 3339；日期查询参数：`YYYY-MM-DD`
+    - 鉴权：`Authorization: Bearer <token>`；`/admin/**` 需要 admin 角色
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+tags:
+  - { name: auth, description: 登录与个人账号 }
+  - { name: users, description: 用户管理（后台） }
+  - { name: knowledge, description: 知识领域、知识点、关系与图谱 }
+  - { name: learning, description: 学习记录 }
+  - { name: mastery, description: 掌握度评估 }
+  - { name: dashboard, description: 概览与统计 }
+  - { name: system, description: 系统 }
+
+paths:
+  /version:
+    get:
+      tags: [system]
+      operationId: getVersion
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/BuildInfo" }
+
+  # ---------------- auth ----------------
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LoginInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Token" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RegisterInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Token" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /auth/options:
+    get:
+      tags: [auth]
+      operationId: getAuthOptions
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [allow_register]
+                    properties: { allow_register: { type: boolean } }
+  /auth/me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "401": { $ref: "#/components/responses/Error" }
+  /auth/profile:
+    put:
+      tags: [auth]
+      operationId: updateProfile
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ProfileInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "422": { $ref: "#/components/responses/Error" }
+  /auth/password:
+    put:
+      tags: [auth]
+      operationId: changePassword
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PasswordInput" } } } }
+      responses:
+        "204": { description: Changed }
+        "422": { $ref: "#/components/responses/Error" }
+
+  # ---------------- users (admin) ----------------
+  /admin/users:
+    get:
+      tags: [users]
+      operationId: listUsers
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: keyword, in: query, schema: { type: string } }
+        - { name: role, in: query, schema: { $ref: "#/components/schemas/Role" } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/UserStatus" } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/UserPageResponse" } } }
+    post:
+      tags: [users]
+      operationId: createUser
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/UserCreateInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/User" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /admin/users/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [users]
+      operationId: getUser
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [users]
+      operationId: updateUser
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/UserUpdateInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [users]
+      operationId: deleteUser
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/users/{id}/overview:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [dashboard]
+      operationId: getUserOverview
+      responses:
+        "200": { $ref: "#/components/responses/Overview" }
+
+  # ---------------- knowledge ----------------
+  /knowledge/domains:
+    get:
+      tags: [knowledge]
+      operationId: listDomains
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/Domain" } } } }
+  /admin/knowledge/domains:
+    post:
+      tags: [knowledge]
+      operationId: createDomain
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DomainInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Domain" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/knowledge/domains/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [knowledge]
+      operationId: updateDomain
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DomainInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Domain" }
+    delete:
+      tags: [knowledge]
+      operationId: deleteDomain
+      responses:
+        "204": { description: Deleted }
+        "409": { description: 领域下仍有知识点, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /knowledge/points:
+    get:
+      tags: [knowledge]
+      operationId: listPoints
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: domain_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: parent_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: keyword, in: query, schema: { type: string } }
+        - { name: tag, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/PointPageResponse" } } }
+  /knowledge/points/options:
+    get:
+      tags: [knowledge]
+      operationId: listPointOptions
+      parameters:
+        - { name: domain_id, in: query, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/PointOption" } } } }
+  /knowledge/points/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [knowledge]
+      operationId: getPoint
+      responses:
+        "200": { $ref: "#/components/responses/Point" }
+        "404": { $ref: "#/components/responses/Error" }
+  /admin/knowledge/points:
+    post:
+      tags: [knowledge]
+      operationId: createPoint
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PointInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Point" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /admin/knowledge/points/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [knowledge]
+      operationId: updatePoint
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PointInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Point" }
+    delete:
+      tags: [knowledge]
+      operationId: deletePoint
+      description: 级联删除关联关系、掌握度、评估与学习记录关联；子知识点的 parent_id 置空。
+      responses:
+        "204": { description: Deleted }
+
+  /knowledge/relations:
+    get:
+      tags: [knowledge]
+      operationId: listRelations
+      parameters:
+        - { name: point_id, in: query, description: 任一端点, schema: { type: integer, format: int64 } }
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/RelationType" } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/Relation" } } } }
+  /admin/knowledge/relations:
+    post:
+      tags: [knowledge]
+      operationId: createRelation
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RelationInput" } } } }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Relation" } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { description: 自环或前置关系成环, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+  /admin/knowledge/relations/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    delete:
+      tags: [knowledge]
+      operationId: deleteRelation
+      responses:
+        "204": { description: Deleted }
+
+  /knowledge/graph:
+    get:
+      tags: [knowledge]
+      operationId: getGraph
+      parameters:
+        - { name: domain_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: user_id, in: query, description: 仅管理员可查看他人掌握度叠加, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Graph" } } }
+
+  # ---------------- learning ----------------
+  /learning/logs:
+    get:
+      tags: [learning]
+      operationId: listLogs
+      parameters: &logFilters
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/LogType" } }
+        - { name: point_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: from, in: query, description: 起始日期（含）, schema: { type: string, format: date } }
+        - { name: to, in: query, description: 结束日期（含）, schema: { type: string, format: date } }
+        - { name: keyword, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/LogPageResponse" } } }
+    post:
+      tags: [learning]
+      operationId: createLog
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LogInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Log" }
+        "404": { description: 引用的知识点不存在, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+  /learning/logs/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [learning]
+      operationId: getLog
+      responses:
+        "200": { $ref: "#/components/responses/Log" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [learning]
+      operationId: updateLog
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LogInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Log" }
+    delete:
+      tags: [learning]
+      operationId: deleteLog
+      responses:
+        "204": { description: Deleted }
+  /learning/heatmap:
+    get:
+      tags: [learning]
+      operationId: getHeatmap
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 366, default: 365 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/DailyMinutes" } } } }
+  /admin/learning/logs:
+    get:
+      tags: [learning]
+      operationId: adminListLogs
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: user_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/LogType" } }
+        - { name: keyword, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/LogPageResponse" } } }
+
+  # ---------------- mastery ----------------
+  /mastery:
+    get:
+      tags: [mastery]
+      operationId: listMastery
+      parameters:
+        - { name: due_only, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/Mastery" } } } }
+  /mastery/points/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [mastery]
+      operationId: getPointMastery
+      responses:
+        "200": { $ref: "#/components/responses/Mastery" }
+        "404": { description: 尚未评估, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+  /mastery/assessments:
+    get:
+      tags: [mastery]
+      operationId: listAssessments
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: point_id, in: query, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/AssessmentPageResponse" } } }
+    post:
+      tags: [mastery]
+      operationId: createAssessment
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AssessmentInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Mastery" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  # ---------------- dashboard ----------------
+  /dashboard/overview:
+    get:
+      tags: [dashboard]
+      operationId: getOverview
+      responses:
+        "200": { $ref: "#/components/responses/Overview" }
+  /admin/stats:
+    get:
+      tags: [dashboard]
+      operationId: getAdminStats
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/AdminStats" } } }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    ID: { name: id, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 20 } }
+
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+    BuildInfo:
+      description: OK
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/BuildInfo" } } } } }
+    Token:
+      description: OK
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/TokenResponse" } } } } }
+    User:
+      description: OK
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/User" } } } } }
+    Domain:
+      description: OK
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Domain" } } } } }
+    Point:
+      description: OK
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Point" } } } } }
+    Log:
+      description: OK
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LearningLog" } } } } }
+    Mastery:
+      description: OK
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Mastery" } } } } }
+    Overview:
+      description: OK
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Overview" } } } } }
+
+  schemas:
+    # ---- common ----
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: not_found, description: "bad_request | validation_failed | unauthorized | forbidden | not_found | conflict | internal_error" }
+        message: { type: string }
+        details: { type: object, additionalProperties: true }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: "#/components/schemas/Error" }
+        request_id: { type: string }
+    PageMeta:
+      type: object
+      required: [total, page, page_size]
+      properties:
+        total: { type: integer, format: int64 }
+        page: { type: integer }
+        page_size: { type: integer }
+    BuildInfo:
+      type: object
+      required: [version, commit, build_time, go_version]
+      properties:
+        version: { type: string }
+        commit: { type: string }
+        build_time: { type: string }
+        go_version: { type: string }
+
+    # ---- auth & users ----
+    Role: { type: string, enum: [admin, learner] }
+    UserStatus: { type: string, enum: [active, disabled] }
+    User:
+      type: object
+      required: [id, username, email, display_name, role, status, bio, avatar_url, last_login_at, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        email: { type: string }
+        display_name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        bio: { type: string }
+        avatar_url: { type: string }
+        last_login_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    UserPageResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          allOf:
+            - $ref: "#/components/schemas/PageMeta"
+            - { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/User" } } } }
+    LoginInput:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, maxLength: 64 }
+        password: { type: string, maxLength: 72 }
+    RegisterInput:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 64, description: 字母、数字（含中文） }
+        password: { type: string, minLength: 8, maxLength: 72 }
+        email: { type: string, format: email }
+        display_name: { type: string, maxLength: 64 }
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_at, user]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, enum: [Bearer] }
+        expires_at: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/User" }
+    ProfileInput:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        display_name: { type: string, maxLength: 64 }
+        bio: { type: string, maxLength: 512 }
+        avatar_url: { type: string, format: uri }
+    PasswordInput:
+      type: object
+      required: [old_password, new_password]
+      properties:
+        old_password: { type: string }
+        new_password: { type: string, minLength: 8, maxLength: 72 }
+    UserCreateInput:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 64 }
+        password: { type: string, minLength: 8, maxLength: 72 }
+        email: { type: string, format: email }
+        display_name: { type: string, maxLength: 64 }
+        role: { $ref: "#/components/schemas/Role" }
+    UserUpdateInput:
+      type: object
+      description: 部分更新，省略的字段保持不变。不能禁用/降级自己或最后一个管理员。
+      properties:
+        email: { type: string, format: email }
+        display_name: { type: string, maxLength: 64 }
+        role: { $ref: "#/components/schemas/Role" }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        password: { type: string, minLength: 8, maxLength: 72 }
+
+    # ---- knowledge ----
+    Domain:
+      type: object
+      required: [id, name, description, color, sort_order, point_count, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        description: { type: string }
+        color: { type: string, example: "#00ADD8" }
+        sort_order: { type: integer }
+        point_count: { type: integer, format: int64, description: 仅列表接口填充 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    DomainInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 64 }
+        description: { type: string, maxLength: 512 }
+        color: { type: string, pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }
+        sort_order: { type: integer }
+    Point:
+      type: object
+      required: [id, domain_id, parent_id, name, summary, content, difficulty, tags, created_by, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        domain_id: { type: integer, format: int64 }
+        parent_id: { type: integer, format: int64, nullable: true }
+        name: { type: string }
+        summary: { type: string }
+        content: { type: string, description: Markdown }
+        difficulty: { type: integer, minimum: 1, maximum: 5 }
+        tags: { type: array, items: { type: string } }
+        created_by: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PointPageResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          allOf:
+            - $ref: "#/components/schemas/PageMeta"
+            - { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/Point" } } } }
+    PointInput:
+      type: object
+      required: [domain_id, name]
+      properties:
+        domain_id: { type: integer, format: int64 }
+        parent_id: { type: integer, format: int64, nullable: true, description: 必须同领域且不能成环 }
+        name: { type: string, maxLength: 128 }
+        summary: { type: string, maxLength: 512 }
+        content: { type: string }
+        difficulty: { type: integer, minimum: 1, maximum: 5, default: 1 }
+        tags: { type: array, maxItems: 20, items: { type: string, maxLength: 32 } }
+    PointOption:
+      type: object
+      required: [id, name, domain_id]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        domain_id: { type: integer, format: int64 }
+    RelationType:
+      type: string
+      enum: [prerequisite, related, extends]
+      description: "prerequisite: 学习 target 前需先掌握 source（必须无环）；related: 相关；extends: target 是 source 的延伸"
+    Relation:
+      type: object
+      required: [id, source_id, target_id, type, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        source_id: { type: integer, format: int64 }
+        target_id: { type: integer, format: int64 }
+        type: { $ref: "#/components/schemas/RelationType" }
+        created_at: { type: string, format: date-time }
+    RelationInput:
+      type: object
+      required: [source_id, target_id, type]
+      properties:
+        source_id: { type: integer, format: int64 }
+        target_id: { type: integer, format: int64 }
+        type: { $ref: "#/components/schemas/RelationType" }
+    MasteryLevel:
+      type: integer
+      enum: [0, 1, 2, 3, 4]
+      description: "0 未学习 / 1 入门 (<40) / 2 理解 (40-60) / 3 熟练 (60-80) / 4 精通 (>=80)"
+    GraphNode:
+      type: object
+      required: [id, name, domain_id, parent_id, difficulty, mastery, level]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        domain_id: { type: integer, format: int64 }
+        parent_id: { type: integer, format: int64, nullable: true }
+        difficulty: { type: integer }
+        mastery: { type: number, nullable: true, description: 有效掌握度（含遗忘衰减），未评估为 null }
+        level: { $ref: "#/components/schemas/MasteryLevel" }
+    GraphLink:
+      type: object
+      required: [source, target, type]
+      properties:
+        source: { type: integer, format: int64 }
+        target: { type: integer, format: int64 }
+        type: { type: string, enum: [contains, prerequisite, related, extends] }
+    GraphCategory:
+      type: object
+      required: [id, name, color]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        color: { type: string }
+    Graph:
+      type: object
+      required: [nodes, links, categories]
+      properties:
+        nodes: { type: array, items: { $ref: "#/components/schemas/GraphNode" } }
+        links: { type: array, items: { $ref: "#/components/schemas/GraphLink" } }
+        categories: { type: array, items: { $ref: "#/components/schemas/GraphCategory" } }
+
+    # ---- learning ----
+    LogType: { type: string, enum: [reading, video, course, practice, project, other] }
+    LearningLog:
+      type: object
+      required: [id, user_id, title, type, duration_minutes, studied_at, content, resource_url, point_ids, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        title: { type: string }
+        type: { $ref: "#/components/schemas/LogType" }
+        duration_minutes: { type: integer }
+        studied_at: { type: string, format: date-time }
+        content: { type: string, description: Markdown 笔记 }
+        resource_url: { type: string }
+        point_ids: { type: array, items: { type: integer, format: int64 } }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    LogPageResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          allOf:
+            - $ref: "#/components/schemas/PageMeta"
+            - { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/LearningLog" } } } }
+    LogInput:
+      type: object
+      required: [title, type]
+      properties:
+        title: { type: string, maxLength: 128 }
+        type: { $ref: "#/components/schemas/LogType" }
+        duration_minutes: { type: integer, minimum: 0, maximum: 1440 }
+        studied_at: { type: string, format: date-time, description: 缺省为当前时间 }
+        content: { type: string }
+        resource_url: { type: string, format: uri }
+        point_ids: { type: array, maxItems: 50, items: { type: integer, format: int64 } }
+    DailyMinutes:
+      type: object
+      required: [date, minutes, count]
+      properties:
+        date: { type: string, format: date }
+        minutes: { type: integer }
+        count: { type: integer }
+    LearningSummary:
+      type: object
+      required: [total_logs, total_minutes, streak_days, active_days_30d, minutes_7d]
+      properties:
+        total_logs: { type: integer, format: int64 }
+        total_minutes: { type: integer, format: int64 }
+        streak_days: { type: integer }
+        active_days_30d: { type: integer }
+        minutes_7d: { type: integer }
+
+    # ---- mastery ----
+    AssessmentSource:
+      type: string
+      enum: [self, quiz, practice, review]
+      description: "权重 self 0.6 / quiz 1.0 / practice 0.9 / review 0.8"
+    AssessmentInput:
+      type: object
+      required: [point_id, source, score]
+      properties:
+        point_id: { type: integer, format: int64 }
+        source: { $ref: "#/components/schemas/AssessmentSource" }
+        score: { type: number, minimum: 0, maximum: 100 }
+        note: { type: string, maxLength: 512 }
+        assessed_at: { type: string, format: date-time, description: 缺省为当前时间，不能晚于当前时间 }
+    Assessment:
+      type: object
+      required: [id, point_id, source, score, note, assessed_at, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        point_id: { type: integer, format: int64 }
+        source: { $ref: "#/components/schemas/AssessmentSource" }
+        score: { type: number }
+        note: { type: string }
+        assessed_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    AssessmentPageResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          allOf:
+            - $ref: "#/components/schemas/PageMeta"
+            - { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/Assessment" } } } }
+    Mastery:
+      type: object
+      required: [point_id, score, effective_score, retention, level, stability_days, review_count, last_assessed_at, next_review_at, due]
+      properties:
+        point_id: { type: integer, format: int64 }
+        score: { type: number, description: 存储的掌握度（EMA） }
+        effective_score: { type: number, description: 当前有效掌握度（含遗忘衰减） }
+        retention: { type: number, description: 记忆保持率 0-1 }
+        level: { $ref: "#/components/schemas/MasteryLevel" }
+        stability_days: { type: number }
+        review_count: { type: integer }
+        last_assessed_at: { type: string, format: date-time }
+        next_review_at: { type: string, format: date-time }
+        due: { type: boolean, description: 是否已到复习时间 }
+
+    # ---- dashboard ----
+    DomainMastery:
+      type: object
+      required: [domain_id, name, color, point_count, tracked_count, avg_mastery, coverage_ratio]
+      properties:
+        domain_id: { type: integer, format: int64 }
+        name: { type: string }
+        color: { type: string }
+        point_count: { type: integer, format: int64 }
+        tracked_count: { type: integer }
+        avg_mastery: { type: number, description: 已评估知识点的平均有效掌握度 }
+        coverage_ratio: { type: number, description: 已评估占比（百分比 0-100） }
+    Overview:
+      type: object
+      required: [total_points, tracked_points, mastered_points, avg_mastery, due_reviews, level_distribution, learning, domains, due_list, recent_logs]
+      properties:
+        total_points: { type: integer, format: int64 }
+        tracked_points: { type: integer }
+        mastered_points: { type: integer }
+        avg_mastery: { type: number }
+        due_reviews: { type: integer }
+        level_distribution:
+          type: object
+          description: 键为 MasteryLevel（"0"-"4"）
+          additionalProperties: { type: integer }
+        learning: { $ref: "#/components/schemas/LearningSummary" }
+        domains: { type: array, items: { $ref: "#/components/schemas/DomainMastery" } }
+        due_list: { type: array, items: { $ref: "#/components/schemas/Mastery" } }
+        recent_logs: { type: array, items: { $ref: "#/components/schemas/LearningLog" } }
+    AdminStats:
+      type: object
+      required: [users, domains, points, relations, logs, assessments]
+      properties:
+        users: { type: integer, format: int64 }
+        domains: { type: integer, format: int64 }
+        points: { type: integer, format: int64 }
+        relations: { type: integer, format: int64 }
+        logs: { type: integer, format: int64 }
+        assessments: { type: integer, format: int64 }

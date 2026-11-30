@@ -1,0 +1,34 @@
+package migration_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/all3n/alcor-learn/server/internal/config"
+	"github.com/all3n/alcor-learn/server/internal/database"
+	"github.com/all3n/alcor-learn/server/internal/migration"
+)
+
+func TestUpDownRoundTrip(t *testing.T) {
+	db, err := database.Open(config.DatabaseConfig{Driver: "sqlite", DSN: ":memory:", LogLevel: "silent"})
+	require.NoError(t, err)
+	m := migration.New(db)
+
+	require.NoError(t, m.Up())
+	for _, tbl := range []string{"users", "knowledge_points", "knowledge_relations", "learning_logs", "user_masteries"} {
+		assert.True(t, db.Migrator().HasTable(tbl), tbl)
+	}
+	st, err := m.Status(context.Background())
+	require.NoError(t, err)
+	for _, s := range st {
+		assert.True(t, s.Applied, s.ID)
+	}
+
+	require.NoError(t, m.Up(), "up must be idempotent")
+
+	require.NoError(t, m.Down())
+	assert.False(t, db.Migrator().HasTable("users"))
+}

@@ -1,0 +1,261 @@
+package app_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/all3n/alcor-learn/server/internal/app"
+	"github.com/all3n/alcor-learn/server/internal/config"
+	"github.com/all3n/alcor-learn/server/internal/database"
+	"github.com/all3n/alcor-learn/server/internal/migration"
+)
+
+// harness is a full in-process server on an in-memory SQLite database.
+type harness struct {
+	t   *testing.T
+	srv *httptest.Server
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	t.Setenv("ALCOR_SERVER_MODE", "test")
+	cfg, err := config.Load("")
+	require.NoError(t, err)
+	cfg.Database.DSN = ":memory:"
+	cfg.Database.LogLevel = "silent"
+	cfg.Auth.AllowRegister = true
+	cfg.Bootstrap.AdminPassword = "admin-pass-123"
+	cfg.Server.ServeWeb = false
+
+	db, err := database.Open(cfg.Database)
+	require.NoError(t, err)
+	require.NoError(t, migration.New(db).Up())
+	a := app.New(cfg, db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(t, a.Bootstrap(context.Background()))
+	srv := httptest.NewServer(a.Handler())
+	t.Cleanup(func() { srv.Close(); _ = database.Close(db) })
+	return &harness{t: t, srv: srv}
+}
+
+type resp struct {
+	Status int
+	Data   json.RawMessage `json:"data"`
+	Error  *struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func (h *harness) do(method, path, token string, body any) resp {
+	h.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		require.NoError(h.t, err)
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, h.srv.URL+"/api/v1"+path, rd)
+	require.NoError(h.t, err)
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(h.t, err)
+	defer res.Body.Close()
+	var out resp
+	raw, _ := io.ReadAll(res.Body)
+	if len(raw) > 0 {
+		require.NoError(h.t, json.Unmarshal(raw, &out), string(raw))
+	}
+	out.Status = res.StatusCode
+	return out
+}
+
+func decode[T any](t *testing.T, r resp) T {
+	t.Helper()
+	var v T
+	require.NoError(t, json.Unmarshal(r.Data, &v), string(r.Data))
+	return v
+}
+
+type idOnly struct {
+	ID uint64 `json:"id"`
+}
+
+func (h *harness) login(user, pass string) string {
+	r := h.do("POST", "/auth/login", "", map[string]string{"username": user, "password": pass})
+	require.Equal(h.t, http.StatusOK, r.Status, r.Error)
+	return decode[struct {
+		AccessToken string `json:"access_token"`
+	}](h.t, r).AccessToken
+}
+
+func TestAuthAndRBAC(t *testing.T) {
+	h := newHarness(t)
+
+	assert.Equal(t, http.StatusUnauthorized, h.do("GET", "/auth/me", "", nil).Status)
+	r := h.do("POST", "/auth/login", "", map[string]string{"username": "admin", "password": "wrong-pass"})
+	assert.Equal(t, http.StatusUnauthorized, r.Status)
+
+	admin := h.login("admin", "admin-pass-123")
+	me := decode[struct{ Role string }](t, h.do("GET", "/auth/me", admin, nil))
+	assert.Equal(t, "admin", me.Role)
+
+	r = h.do("POST", "/auth/register", "", map[string]string{"username": "bob", "password": "bob-pass-123"})
+	require.Equal(t, http.StatusCreated, r.Status)
+	bob := h.login("bob", "bob-pass-123")
+	assert.Equal(t, http.StatusForbidden, h.do("GET", "/admin/users", bob, nil).Status)
+
+	r = h.do("POST", "/auth/register", "", map[string]string{"username": "bob", "password": "bob-pass-123"})
+	assert.Equal(t, http.StatusConflict, r.Status)
+
+	r = h.do("POST", "/auth/register", "", map[string]string{"username": "x"})
+	assert.Equal(t, http.StatusUnprocessableEntity, r.Status)
+	assert.Equal(t, "validation_failed", r.Error.Code)
+
+	// Disabling bob revokes his existing token immediately.
+	users := decode[struct {
+		Items []struct {
+			ID       uint64
+			Username string
+		}
+	}](t, h.do("GET", "/admin/users", admin, nil))
+	var bobID uint64
+	for _, u := range users.Items {
+		if u.Username == "bob" {
+			bobID = u.ID
+		}
+	}
+	require.NotZero(t, bobID)
+	r = h.do("PUT", fmt.Sprintf("/admin/users/%d", bobID), admin, map[string]string{"status": "disabled"})
+	require.Equal(t, http.StatusOK, r.Status)
+	assert.Equal(t, http.StatusForbidden, h.do("GET", "/auth/me", bob, nil).Status)
+
+	// The last admin cannot be demoted.
+	adminID := decode[idOnly](t, h.do("GET", "/auth/me", admin, nil)).ID
+	r = h.do("PUT", fmt.Sprintf("/admin/users/%d", adminID), admin, map[string]string{"role": "learner"})
+	assert.Equal(t, http.StatusConflict, r.Status)
+}
+
+func TestLearningFlow(t *testing.T) {
+	h := newHarness(t)
+	admin := h.login("admin", "admin-pass-123")
+
+	d := decode[idOnly](t, h.do("POST", "/admin/knowledge/domains", admin, map[string]any{"name": "Go", "color": "#00ADD8"}))
+	mk := func(name string, parent *uint64) uint64 {
+		r := h.do("POST", "/admin/knowledge/points", admin, map[string]any{
+			"domain_id": d.ID, "name": name, "parent_id": parent, "tags": []string{"go", "core"}})
+		require.Equal(t, http.StatusCreated, r.Status, r.Error)
+		return decode[idOnly](t, r).ID
+	}
+	a := mk("基础", nil)
+	b := mk("并发", &a)
+	c := mk("Context", &b)
+
+	// Prerequisite DAG with cycle protection.
+	for _, e := range [][2]uint64{{a, b}, {b, c}} {
+		r := h.do("POST", "/admin/knowledge/relations", admin, map[string]any{"source_id": e[0], "target_id": e[1], "type": "prerequisite"})
+		require.Equal(t, http.StatusCreated, r.Status, r.Error)
+	}
+	r := h.do("POST", "/admin/knowledge/relations", admin, map[string]any{"source_id": c, "target_id": a, "type": "prerequisite"})
+	assert.Equal(t, http.StatusUnprocessableEntity, r.Status)
+
+	// Domain with points cannot be deleted.
+	assert.Equal(t, http.StatusConflict, h.do("DELETE", fmt.Sprintf("/admin/knowledge/domains/%d", d.ID), admin, nil).Status)
+
+	// Tag filter matches whole tags only.
+	pts := decode[struct{ Total int }](t, h.do("GET", "/knowledge/points?tag=core", admin, nil))
+	assert.Equal(t, 3, pts.Total)
+	pts = decode[struct{ Total int }](t, h.do("GET", "/knowledge/points?tag=cor", admin, nil))
+	assert.Equal(t, 0, pts.Total)
+
+	// Learning log referencing points.
+	yesterday := time.Now().Add(-24 * time.Hour)
+	r = h.do("POST", "/learning/logs", admin, map[string]any{
+		"title": "读 Go 并发", "type": "reading", "duration_minutes": 45, "studied_at": yesterday, "point_ids": []uint64{b, c, b}})
+	require.Equal(t, http.StatusCreated, r.Status, r.Error)
+	log := decode[struct {
+		PointIDs []uint64 `json:"point_ids"`
+	}](t, r)
+	assert.ElementsMatch(t, []uint64{b, c}, log.PointIDs)
+
+	r = h.do("POST", "/learning/logs", admin, map[string]any{"title": "x", "type": "reading", "point_ids": []uint64{9999}})
+	assert.Equal(t, http.StatusNotFound, r.Status)
+
+	day := yesterday.Format(time.DateOnly)
+	logs := decode[struct{ Total int }](t, h.do("GET", "/learning/logs?from="+day+"&to="+day, admin, nil))
+	assert.Equal(t, 1, logs.Total)
+
+	// Assessment → mastery → graph overlay → dashboard.
+	r = h.do("POST", "/mastery/assessments", admin, map[string]any{"point_id": b, "source": "quiz", "score": 85})
+	require.Equal(t, http.StatusCreated, r.Status, r.Error)
+	m := decode[struct {
+		Level int     `json:"level"`
+		Score float64 `json:"score"`
+	}](t, r)
+	assert.Equal(t, 4, m.Level)
+	assert.Equal(t, 85.0, m.Score)
+
+	r = h.do("POST", "/mastery/assessments", admin, map[string]any{"point_id": b, "source": "quiz", "score": 0})
+	require.Equal(t, http.StatusCreated, r.Status, "score 0 is valid")
+
+	g := decode[struct {
+		Nodes []struct {
+			ID      uint64   `json:"id"`
+			Mastery *float64 `json:"mastery"`
+		} `json:"nodes"`
+		Links []struct{ Type string } `json:"links"`
+	}](t, h.do("GET", "/knowledge/graph", admin, nil))
+	assert.Len(t, g.Nodes, 3)
+	assert.Len(t, g.Links, 4, "2 contains + 2 prerequisite")
+	for _, n := range g.Nodes {
+		assert.Equal(t, n.ID == b, n.Mastery != nil)
+	}
+
+	ov := decode[struct {
+		TotalPoints   int `json:"total_points"`
+		TrackedPoints int `json:"tracked_points"`
+		Learning      struct {
+			TotalMinutes int `json:"total_minutes"`
+		} `json:"learning"`
+	}](t, h.do("GET", "/dashboard/overview", admin, nil))
+	assert.Equal(t, 3, ov.TotalPoints)
+	assert.Equal(t, 1, ov.TrackedPoints)
+	assert.Equal(t, 45, ov.Learning.TotalMinutes)
+
+	stats := decode[struct{ Points, Assessments int }](t, h.do("GET", "/admin/stats", admin, nil))
+	assert.Equal(t, 3, stats.Points)
+	assert.Equal(t, 2, stats.Assessments)
+
+	// Deleting a point cascades to relations, mastery and log links.
+	require.Equal(t, http.StatusNoContent, h.do("DELETE", fmt.Sprintf("/admin/knowledge/points/%d", b), admin, nil).Status)
+	rels := decode[[]idOnly](t, h.do("GET", "/knowledge/relations", admin, nil))
+	assert.Empty(t, rels)
+	ms := decode[[]idOnly](t, h.do("GET", "/mastery", admin, nil))
+	assert.Empty(t, ms)
+}
+
+func TestLogsAreOwnerScoped(t *testing.T) {
+	h := newHarness(t)
+	admin := h.login("admin", "admin-pass-123")
+	require.Equal(t, http.StatusCreated, h.do("POST", "/auth/register", "", map[string]string{"username": "eve", "password": "eve-pass-123"}).Status)
+	eve := h.login("eve", "eve-pass-123")
+
+	id := decode[idOnly](t, h.do("POST", "/learning/logs", admin, map[string]any{"title": "mine", "type": "other"})).ID
+	assert.Equal(t, http.StatusNotFound, h.do("GET", fmt.Sprintf("/learning/logs/%d", id), eve, nil).Status)
+	assert.Equal(t, http.StatusNotFound, h.do("DELETE", fmt.Sprintf("/learning/logs/%d", id), eve, nil).Status)
+	all := decode[struct{ Total int }](t, h.do("GET", "/admin/learning/logs", admin, nil))
+	assert.Equal(t, 1, all.Total)
+}
