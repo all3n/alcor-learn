@@ -17,6 +17,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/database"
 	"github.com/all3n/alcor-learn/server/internal/middleware"
 	"github.com/all3n/alcor-learn/server/internal/module"
+	"github.com/all3n/alcor-learn/server/internal/modules/ai"
 	"github.com/all3n/alcor-learn/server/internal/modules/auth"
 	"github.com/all3n/alcor-learn/server/internal/modules/content"
 	"github.com/all3n/alcor-learn/server/internal/modules/dashboard"
@@ -40,6 +41,7 @@ type Services struct {
 	Mastery   mastery.Service
 	Plugins   plugins.Service
 	Content   content.Service
+	AI        *ai.Service
 }
 
 // App holds the wired application.
@@ -82,10 +84,11 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 	contentService := content.NewService(contentRepo, tx, sources, cfg.Content.SyncTimeout, cfg.Content.Lease)
 	contentRunner := content.NewRunner(contentRepo, contentService, cfg.Content.ScanInterval, cfg.Content.Concurrency, func(message string, values ...any) { logger.Error(message, values...) })
 	pluginUpdater := plugins.NewUpdater(pluginService, cfg.Plugins.UpdateInterval, func(message string, values ...any) { logger.Warn(message, values...) })
+	aiService := ai.NewService(ai.NewRepository(db), tx, cfg, ai.ContextBuilder{Users: users, Dashboard: dash, Languages: lang, Knowledge: know, Mastery: mast}, ai.LearningWriter{Learning: learn}, ai.Client{})
 
 	a := &App{
 		Config: cfg, DB: db, Logger: logger, Tokens: tokens,
-		Services: Services{Users: users, Knowledge: know, Language: lang, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService},
+		Services: Services{Users: users, Knowledge: know, Language: lang, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService, AI: aiService},
 		graph:    graph, dash: dash, contentRunner: contentRunner, pluginUpdater: pluginUpdater,
 	}
 	// Register new modules here.
@@ -99,6 +102,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 		dashboard.NewModule(dash),
 		plugins.NewModule(pluginService),
 		content.NewModule(contentService, contentLogAdapter{learning: learn}),
+		ai.NewModule(aiService),
 	}
 	return a
 }

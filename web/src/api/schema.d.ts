@@ -4,6 +4,106 @@
  */
 
 export interface paths {
+    "/ai/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["aiModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/context-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["aiContextPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["aiGenerate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["aiArtifacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/artifacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get: operations["aiArtifact"];
+        put?: never;
+        post?: never;
+        delete: operations["aiDeleteArtifact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/artifacts/{id}/plan-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["aiUpdatePlanItem"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/version": {
         parameters: {
             query?: never;
@@ -1205,6 +1305,70 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AIKind: "personal_report" | "study_plan" | "language_coach" | "custom_analysis";
+        AIModels: {
+            enabled: boolean;
+            default_model: string;
+            models: {
+                id: string;
+                provider: string;
+                model: string;
+            }[];
+        };
+        AIGenerateInput: {
+            kind: components["schemas"]["AIKind"];
+            model?: string;
+            focus?: string;
+            /**
+             * @default 7
+             * @enum {integer}
+             */
+            days: 7 | 14 | 30;
+        };
+        AIPlanItem: {
+            title: string;
+            day: number;
+            duration_minutes: number;
+            done: boolean;
+            /** Format: int64 */
+            learning_log_id?: number;
+        };
+        AIArtifact: {
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["AIKind"];
+            title: string;
+            provider: string;
+            model: string;
+            model_full_name: string;
+            prompt_focus: string;
+            content_markdown: string;
+            plan_items: components["schemas"]["AIPlanItem"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AIContext: {
+            profile: {
+                display_name: string;
+                age: number | null;
+                learner_stage: string;
+                grade_or_title: string;
+                learning_goal: string;
+                focus_topics: string[];
+                bio: string;
+            };
+            dashboard: components["schemas"]["Overview"];
+            languages: components["schemas"]["LanguageSummary"][];
+            weak_grammar: components["schemas"]["LanguageGrammarTopic"][];
+            weak_points: components["schemas"]["AINamedMastery"][];
+            due_points: components["schemas"]["AINamedMastery"][];
+        };
+        AINamedMastery: components["schemas"]["Mastery"] & {
+            title: string;
+        };
         PluginInstallInput: {
             registry: string;
             plugin_id: string;
@@ -1942,6 +2106,17 @@ export interface components {
         };
     };
     responses: {
+        /** @description Persisted report or learning plan */
+        AIArtifact: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: components["schemas"]["AIArtifact"];
+                };
+            };
+        };
         /** @description Error */
         Error: {
             headers: {
@@ -2051,6 +2226,164 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    aiModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configured provider/model identifiers without credentials */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AIModels"];
+                    };
+                };
+            };
+        };
+    };
+    aiContextPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current authenticated family perspective context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AIContext"];
+                    };
+                };
+            };
+        };
+    };
+    aiGenerate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIGenerateInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["AIArtifact"];
+            400: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    aiArtifacts: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["AIKind"];
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated reports owned by current perspective */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            items: components["schemas"]["AIArtifact"][];
+                            total: number;
+                            page: number;
+                            page_size: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    aiArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AIArtifact"];
+            404: components["responses"]["Error"];
+        };
+    };
+    aiDeleteArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    aiUpdatePlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Zero-based task index */
+                    index: number;
+                    done: boolean;
+                    /**
+                     * @description Atomically complete and record once
+                     * @default false
+                     */
+                    record_learning?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["AIArtifact"];
+            404: components["responses"]["Error"];
+        };
+    };
     getVersion: {
         parameters: {
             query?: never;

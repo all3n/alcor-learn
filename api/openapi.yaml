@@ -31,6 +31,101 @@ tags:
   - { name: system, description: 系统 }
 
 paths:
+  /ai/models:
+    get:
+      operationId: aiModels
+      responses:
+        "200":
+          description: Configured provider/model identifiers without credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AIModels" }
+  /ai/context-preview:
+    get:
+      operationId: aiContextPreview
+      responses:
+        "200":
+          description: Current authenticated family perspective context
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AIContext" }
+  /ai/generate:
+    post:
+      operationId: aiGenerate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AIGenerateInput" }
+      responses:
+        "201": { $ref: "#/components/responses/AIArtifact" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "500": { $ref: "#/components/responses/Error" }
+  /ai/artifacts:
+    get:
+      operationId: aiArtifacts
+      parameters:
+        - { name: kind, in: query, schema: { $ref: "#/components/schemas/AIKind" } }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: Paginated reports owned by current perspective
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [items, total, page, page_size]
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/AIArtifact" } }
+                      total: { type: integer }
+                      page: { type: integer }
+                      page_size: { type: integer }
+  /ai/artifacts/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/ID" }
+    get:
+      operationId: aiArtifact
+      responses:
+        "200": { $ref: "#/components/responses/AIArtifact" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: aiDeleteArtifact
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Error" }
+  /ai/artifacts/{id}/plan-items:
+    parameters:
+      - { $ref: "#/components/parameters/ID" }
+    put:
+      operationId: aiUpdatePlanItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [index, done]
+              properties:
+                index: { type: integer, minimum: 0, description: Zero-based task index }
+                done: { type: boolean }
+                record_learning: { type: boolean, default: false, description: Atomically complete and record once }
+      responses:
+        "200": { $ref: "#/components/responses/AIArtifact" }
+        "404": { $ref: "#/components/responses/Error" }
   /version:
     get:
       tags: [system]
@@ -836,6 +931,15 @@ components:
     PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 20 } }
 
   responses:
+    AIArtifact:
+      description: Persisted report or learning plan
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: "#/components/schemas/AIArtifact" }
     Error:
       description: Error
       content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
@@ -865,6 +969,83 @@ components:
       content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Overview" } } } } }
 
   schemas:
+    AIKind:
+      type: string
+      enum: [personal_report, study_plan, language_coach, custom_analysis]
+    AIModels:
+      type: object
+      required: [enabled, default_model, models]
+      properties:
+        enabled: { type: boolean }
+        default_model: { type: string }
+        models:
+          type: array
+          items:
+            type: object
+            required: [id, provider, model]
+            properties:
+              id: { type: string }
+              provider: { type: string }
+              model: { type: string }
+    AIGenerateInput:
+      type: object
+      required: [kind]
+      properties:
+        kind: { $ref: "#/components/schemas/AIKind" }
+        model: { type: string, maxLength: 192 }
+        focus: { type: string, maxLength: 512 }
+        days: { type: integer, enum: [7, 14, 30], default: 7 }
+    AIPlanItem:
+      type: object
+      required: [title, day, duration_minutes, done]
+      properties:
+        title: { type: string }
+        day: { type: integer, minimum: 1, maximum: 30 }
+        duration_minutes: { type: integer, minimum: 1, maximum: 480 }
+        done: { type: boolean }
+        learning_log_id: { type: integer, format: int64 }
+    AIArtifact:
+      type: object
+      required: [id, kind, title, provider, model, model_full_name, prompt_focus, content_markdown, plan_items, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { $ref: "#/components/schemas/AIKind" }
+        title: { type: string }
+        provider: { type: string }
+        model: { type: string }
+        model_full_name: { type: string }
+        prompt_focus: { type: string }
+        content_markdown: { type: string }
+        plan_items: { type: array, items: { $ref: "#/components/schemas/AIPlanItem" } }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AIContext:
+      type: object
+      required: [profile, dashboard, languages, weak_grammar, weak_points, due_points]
+      properties:
+        profile:
+          type: object
+          required: [display_name, age, learner_stage, grade_or_title, learning_goal, focus_topics, bio]
+          properties:
+            display_name: { type: string }
+            age: { type: integer, nullable: true }
+            learner_stage: { type: string }
+            grade_or_title: { type: string }
+            learning_goal: { type: string }
+            focus_topics: { type: array, items: { type: string } }
+            bio: { type: string }
+        dashboard: { $ref: "#/components/schemas/Overview" }
+        languages: { type: array, items: { $ref: "#/components/schemas/LanguageSummary" } }
+        weak_grammar: { type: array, items: { $ref: "#/components/schemas/LanguageGrammarTopic" } }
+        weak_points: { type: array, items: { $ref: "#/components/schemas/AINamedMastery" } }
+        due_points: { type: array, items: { $ref: "#/components/schemas/AINamedMastery" } }
+    AINamedMastery:
+      allOf:
+        - { $ref: "#/components/schemas/Mastery" }
+        - type: object
+          required: [title]
+          properties:
+            title: { type: string }
     PluginInstallInput:
       type: object
       required: [registry, plugin_id, version]

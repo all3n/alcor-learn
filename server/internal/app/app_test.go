@@ -30,6 +30,10 @@ type harness struct {
 }
 
 func newHarness(t *testing.T) *harness {
+	return newConfiguredHarness(t, nil)
+}
+
+func newConfiguredHarness(t *testing.T, configure func(*config.Config)) *harness {
 	t.Helper()
 	t.Setenv("ALCOR_SERVER_MODE", "test")
 	cfg, err := config.Load("")
@@ -41,6 +45,9 @@ func newHarness(t *testing.T) *harness {
 	cfg.Server.ServeWeb = false
 	cfg.Content.SyncTimeout = 50 * time.Millisecond
 	cfg.Content.Lease = time.Second
+	if configure != nil {
+		configure(cfg)
+	}
 
 	db, err := database.Open(cfg.Database)
 	require.NoError(t, err)
