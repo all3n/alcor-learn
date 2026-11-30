@@ -2,7 +2,7 @@
 
 个人与家庭学习档案、知识图谱、掌握度评估与外部内容发现系统。后端使用 Go + Gin + GORM，前端使用 React + Ant Design + ECharts，默认 SQLite，也支持 MySQL 与 PostgreSQL。
 
-系统支持多用户扩展档案（年龄/阶段/年级/学习目标）、家庭子账号代管与分享链接授权（支持“陪伴只读”与“协同管理”两种权限并在顶栏一键切换小孩/关联用户视角）、用户专属自定义学习科目（如小孩的“英语、数学、语文”，大人的“工作业务、算法、职场英语”），以及内置内容来源和签名 WASM 动态插件。
+系统支持多用户扩展档案（年龄/阶段/年级/学习目标）、家庭子账号代管与分享链接授权（支持“陪伴只读”与“协同管理”两种权限并在顶栏一键切换小孩/关联用户视角）、用户专属自定义学习科目（如小孩的“英语、数学、语文”，大人的“工作业务、算法、职场英语”）、**多语种学习与六维语言能力衡量（支持英语 English、俄语 Русский 等语种的词汇量 SRS 统计、语法专题掌握度矩阵、听说读写评分与 CEFR 等级目标）**，以及内置内容来源和签名 WASM 动态插件。
 
 ## 本地开发
 
@@ -86,6 +86,7 @@ make deploy
 - 本次项目初始化任务：`specs/tasks/0001-project-initialization/README.md`
 - 动态插件与内容渠道任务：`specs/tasks/0004-pluggable-content-sources/README.md`
 - 用户档案、家庭子账号与自定义领域视角任务：`specs/tasks/0005-user-profiles-and-family-accounts/README.md`
+- 多语种学习与语言能力衡量指标任务：`specs/tasks/0006-language-learning-metrics/README.md`
 - HTTP 契约：`api/openapi.yaml`
 
 接口变更顺序为：更新规格和 OpenAPI -> 生成前端类型 -> 更新实现与测试。
