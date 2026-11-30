@@ -1,10 +1,19 @@
 # 验证计划
 
-## Adapter
+## 插件运行时与包管理
+
+- 使用测试信任根验证 SHA-256、Ed25519、插件 ID/版本不可变性和宿主兼容范围。
+- 验证未签名、签名错误、hash 错误、不兼容 ABI、未知能力和权限未批准均不能激活。
+- 验证超时、取消、内存超限、超大输出、非法宿主函数和插件 trap 被隔离并记录。
+- 验证安装、禁用、启用、补丁/次版本更新、主版本阻止、原子激活、失败回滚和卸载引用保护。
+- 验证插件默认不能访问文件系统、进程、环境变量、任意网络或其他插件存储。
+
+## Source
 
 - 使用本地固定 fixture 验证 RSS 2.0、Atom、enclosure 音频和 arXiv 数据。
 - 验证非法配置、超时、超大响应、错误内容类型和格式错误。
 - 验证私网、loopback、link-local、保留地址和危险重定向均被拒绝。
+- 使用相同 fixture 验证内置 Source 和 WASM Source 返回一致的规范化结果。
 
 ## 同步
 
@@ -26,5 +35,6 @@
 - `pnpm -C web typecheck`
 - `pnpm -C web build`
 - SQLite 迁移 up/down/up。
+- 本地签名仓库的 install/upgrade/rollback/uninstall 完整流程。
 - 单二进制真实服务与浏览器桌面/移动端流程。
 - 至少一个真实 RSS/Atom 来源和一个真实 arXiv 查询；失败时记录外部原因，不以 fixture 替代真实源结论。
