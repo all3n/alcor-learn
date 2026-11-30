@@ -2,6 +2,8 @@ import type { components } from './schema'
 
 export type Schema = components['schemas']
 export type User = Schema['User']
+export type AIArtifact = Schema['AIArtifact']
+export type AIKind = Schema['AIKind']
 export type LinkedAccount = Schema['LinkedAccount']
 export type ShareLink = Schema['ShareLink']
 export type Domain = Schema['Domain']
@@ -98,6 +100,13 @@ export async function request<T>(
 }
 
 export const api = {
+  aiModels: () => request<Schema['AIModels']>('/ai/models'),
+  aiContext: () => request<Schema['AIContext']>('/ai/context-preview'),
+  aiGenerate: (body: Schema['AIGenerateInput']) => request<AIArtifact>('/ai/generate', { method: 'POST', body: JSON.stringify(body) }),
+  aiArtifacts: (query: { kind?: AIKind; page?: number }) => request<Page<AIArtifact>>('/ai/artifacts', { query }),
+  aiArtifact: (id: number) => request<AIArtifact>(`/ai/artifacts/${id}`),
+  aiDelete: (id: number) => request<void>(`/ai/artifacts/${id}`, { method: 'DELETE' }),
+  aiUpdateItem: (id: number, index: number, done: boolean, recordLearning = false) => request<AIArtifact>(`/ai/artifacts/${id}/plan-items`, { method: 'PUT', body: JSON.stringify({ index, done, record_learning: recordLearning }) }),
   login: (body: { username: string; password: string }) =>
     request<TokenResponse>('/auth/login', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
   register: (body: Record<string, unknown>) =>
