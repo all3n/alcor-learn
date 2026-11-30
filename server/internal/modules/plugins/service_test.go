@@ -34,11 +34,15 @@ func TestServiceInstallUpgradeRollbackAndUninstall(t *testing.T) {
 	require.NoError(t, migration.New(db).Up())
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	service := NewService(NewRepository(db), database.NewTransactor(db), Verifier{Trust: TrustStore{"test-key": publicKey}, HostVersion: Version{Minor: 1}, ABI: "alcor-json-v1", Catalog: NewCatalog()}, t.TempDir())
+	service := NewService(NewRepository(db), database.NewTransactor(db), Verifier{Trust: TrustStore{"test-key": publicKey}, HostVersion: Version{Minor: 1}, ABI: "alcor-json-v1", Catalog: NewCatalog()}, t.TempDir(), true)
 
 	v1 := testManifest()
 	v1.Version = "1.0.0"
-	installed, err := service.InstallDirectory(ctx, writePackageManifest(t, privateKey, minimalSourceWASM(false), v1), true, 7, "")
+	v1Directory := writePackageManifest(t, privateKey, minimalSourceWASM(false), v1)
+	disabled := NewService(NewRepository(db), database.NewTransactor(db), Verifier{Trust: TrustStore{"test-key": publicKey}, HostVersion: Version{Minor: 1}, ABI: "alcor-json-v1", Catalog: NewCatalog()}, t.TempDir(), false)
+	_, err = disabled.InstallDirectory(ctx, v1Directory, true, 7, "")
+	assert.ErrorContains(t, err, "动态插件功能已关闭")
+	installed, err := service.InstallDirectory(ctx, v1Directory, true, 7, "")
 	require.NoError(t, err)
 	assert.True(t, installed.Enabled)
 	assert.Equal(t, "1.0.0", installed.CurrentVersion)

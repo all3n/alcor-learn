@@ -42,15 +42,16 @@ type service struct {
 	runtime    Runtime
 	storeRoot  string
 	registries map[string]Registry
+	enabled    bool
 	now        func() time.Time
 }
 
-func NewService(repo Repository, tx database.Transactor, verifier Verifier, storeRoot string, registries ...map[string]Registry) Service {
+func NewService(repo Repository, tx database.Transactor, verifier Verifier, storeRoot string, enabled bool, registries ...map[string]Registry) Service {
 	configured := map[string]Registry{}
 	if len(registries) > 0 {
 		configured = registries[0]
 	}
-	return &service{repo: repo, tx: tx, verifier: verifier, runtime: Runtime{}, storeRoot: storeRoot, registries: configured, now: time.Now}
+	return &service{repo: repo, tx: tx, verifier: verifier, runtime: Runtime{}, storeRoot: storeRoot, registries: configured, enabled: enabled, now: time.Now}
 }
 
 func DecodeTrustStore(values map[string]string) (TrustStore, error) {
@@ -90,6 +91,9 @@ func (s *service) Get(ctx context.Context, id string) (InstallationDTO, error) {
 }
 
 func (s *service) InstallDirectory(ctx context.Context, sourceDir string, approve bool, actor uint64, registry string) (InstallationDTO, error) {
+	if !s.enabled {
+		return InstallationDTO{}, errs.ErrForbidden.WithMessage("动态插件功能已关闭")
+	}
 	pkg, err := s.verifier.LoadDirectory(sourceDir)
 	if err != nil {
 		return InstallationDTO{}, errs.ErrValidation.WithMessage("插件包校验失败").Wrap(err)
@@ -184,6 +188,9 @@ func (s *service) CheckUpdate(ctx context.Context, id string) (RegistryEntry, bo
 }
 
 func (s *service) ApplyUpdate(ctx context.Context, id string, actor uint64) (InstallationDTO, bool, error) {
+	if !s.enabled {
+		return InstallationDTO{}, false, errs.ErrForbidden.WithMessage("动态插件功能已关闭")
+	}
 	installation, err := s.repo.GetInstallation(ctx, id)
 	if err != nil {
 		return InstallationDTO{}, false, err
@@ -386,6 +393,9 @@ func (s *service) Operations(ctx context.Context, id string, limit int) ([]Opera
 }
 
 func (s *service) Invoke(ctx context.Context, id, capabilityType, logicalEntrypoint string, input []byte) ([]byte, error) {
+	if !s.enabled {
+		return nil, errs.ErrForbidden.WithMessage("动态插件功能已关闭")
+	}
 	installation, err := s.repo.GetInstallation(ctx, id)
 	if err != nil {
 		return nil, err

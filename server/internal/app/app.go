@@ -72,7 +72,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 	for name, baseURL := range cfg.Plugins.Registries {
 		registries[name] = plugins.HTTPRegistry{BaseURL: baseURL}
 	}
-	pluginService := plugins.NewService(plugins.NewRepository(db), tx, plugins.Verifier{Trust: trust, HostVersion: hostVersion, ABI: cfg.Plugins.ABI, Catalog: plugins.NewCatalog()}, cfg.Plugins.Directory, registries)
+	pluginService := plugins.NewService(plugins.NewRepository(db), tx, plugins.Verifier{Trust: trust, HostVersion: hostVersion, ABI: cfg.Plugins.ABI, Catalog: plugins.NewCatalog()}, cfg.Plugins.Directory, cfg.Plugins.Enabled, registries)
 	contentRepo := content.NewRepository(db)
 	fetcher := content.NewSafeFetcher(nil, cfg.Content.SyncTimeout)
 	sources := content.NewRegistry(pluginService, map[string]content.Source{content.BuiltinFeed: content.NewFeedSource(fetcher), content.BuiltinArxiv: content.NewArxivSource(fetcher)})
