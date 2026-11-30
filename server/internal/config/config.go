@@ -1,14 +1,21 @@
-// Package config loads application configuration from a YAML file and
-// ALCOR_* environment variables (env wins). Every key has a default so the
-// server can start with zero configuration in development.
+// Package config loads application configuration from a YAML file (defaulting
+// to ~/.config/alcor-learn/config.yaml when present), resolves ${env:KEY}
+// placeholders from environment variables or ~/.config/alcor-learn/config.secret,
+// and applies ALCOR_* environment overrides.
 package config
 
 import (
+	"bufio"
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,15 +25,119 @@ import (
 // EnvPrefix is the prefix for environment overrides, e.g. ALCOR_DATABASE_DRIVER.
 const EnvPrefix = "ALCOR"
 
+// DefaultUserConfigDirRel is the relative path under the user's home directory.
+const DefaultUserConfigDirRel = ".config/alcor-learn"
+
 // Config is the root configuration object.
 type Config struct {
-	Server    ServerConfig    `mapstructure:"server"`
-	Database  DatabaseConfig  `mapstructure:"database"`
-	Auth      AuthConfig      `mapstructure:"auth"`
-	Log       LogConfig       `mapstructure:"log"`
-	Bootstrap BootstrapConfig `mapstructure:"bootstrap"`
-	Plugins   PluginsConfig   `mapstructure:"plugins"`
-	Content   ContentConfig   `mapstructure:"content"`
+	Server    ServerConfig                 `mapstructure:"server"`
+	Database  DatabaseConfig               `mapstructure:"database"`
+	Auth      AuthConfig                   `mapstructure:"auth"`
+	Log       LogConfig                    `mapstructure:"log"`
+	Bootstrap BootstrapConfig              `mapstructure:"bootstrap"`
+	Plugins   PluginsConfig                `mapstructure:"plugins"`
+	Content   ContentConfig                `mapstructure:"content"`
+	LLM       map[string]any               `mapstructure:"llm"`
+	Providers map[string]LLMProviderConfig `mapstructure:"-"`
+	LLMDefault string                      `mapstructure:"-"`
+	LLMTimeout time.Duration               `mapstructure:"-"`
+}
+
+// LLMProviderConfig configures one LLM provider (first-level key under llm:).
+type LLMProviderConfig struct {
+	Name    string   `json:"name"`
+	BaseURL string   `json:"base_url"`
+	APIKey  string   `json:"-"` // never serialized to JSON or logs
+	Model   string   `json:"model"`
+	Models  []string `json:"models"`
+}
+
+// LLMModelDescriptor describes an available provider/model option for the UI.
+type LLMModelDescriptor struct {
+	ID       string `json:"id"`       // "provider/model"
+	Provider string `json:"provider"` // e.g. "deepseek"
+	Model    string `json:"model"`    // e.g. "deepseek-chat"
+}
+
+// AvailableModels returns all configured models formatted as "provider/model".
+func (c *Config) AvailableModels() []LLMModelDescriptor {
+	if len(c.Providers) == 0 {
+		return []LLMModelDescriptor{}
+	}
+	names := make([]string, 0, len(c.Providers))
+	for k := range c.Providers {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	var out []LLMModelDescriptor
+	seen := map[string]bool{}
+	for _, pName := range names {
+		p := c.Providers[pName]
+		var models []string
+		if p.Model != "" {
+			models = append(models, p.Model)
+		}
+		models = append(models, p.Models...)
+		for _, m := range models {
+			m = strings.TrimSpace(m)
+			if m == "" {
+				continue
+			}
+			full := pName + "/" + m
+			if seen[full] {
+				continue
+			}
+			seen[full] = true
+			out = append(out, LLMModelDescriptor{
+				ID:       full,
+				Provider: pName,
+				Model:    m,
+			})
+		}
+	}
+	return out
+}
+
+// DefaultModelID returns the default "provider/model" ID.
+func (c *Config) DefaultModelID() string {
+	models := c.AvailableModels()
+	if len(models) == 0 {
+		return ""
+	}
+	if c.LLMDefault != "" {
+		for _, m := range models {
+			if m.ID == c.LLMDefault {
+				return m.ID
+			}
+		}
+		// If LLMDefault was specified as just a provider name, pick its first model.
+		for _, m := range models {
+			if m.Provider == c.LLMDefault {
+				return m.ID
+			}
+		}
+	}
+	return models[0].ID
+}
+
+// ResolveModel looks up the provider config and model name for a "provider/model" ID (or default if empty).
+func (c *Config) ResolveModel(modelID string) (LLMProviderConfig, string, string, error) {
+	modelID = strings.TrimSpace(modelID)
+	if modelID == "" {
+		modelID = c.DefaultModelID()
+	}
+	if modelID == "" {
+		return LLMProviderConfig{}, "", "", errors.New("未配置任何可用的 AI 模型 (请在 config.yaml 的 llm 下配置 provider)")
+	}
+	parts := strings.SplitN(modelID, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return LLMProviderConfig{}, "", "", fmt.Errorf("模型标识格式应为 provider/model: %q", modelID)
+	}
+	prov, ok := c.Providers[parts[0]]
+	if !ok {
+		return LLMProviderConfig{}, "", "", fmt.Errorf("未找到 AI Provider %q", parts[0])
+	}
+	return prov, parts[1], parts[0] + "/" + parts[1], nil
 }
 
 // ServerConfig controls the HTTP server.
@@ -99,7 +210,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("server.serve_web", true)
 	v.SetDefault("server.cors_origins", []string{})
 	v.SetDefault("server.read_timeout", 15*time.Second)
-	v.SetDefault("server.write_timeout", 30*time.Second)
+	v.SetDefault("server.write_timeout", 90*time.Second)
 	v.SetDefault("server.shutdown_timeout", 10*time.Second)
 
 	v.SetDefault("database.driver", "sqlite")
@@ -133,10 +244,129 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("content.concurrency", 2)
 	v.SetDefault("content.sync_timeout", 30*time.Second)
 	v.SetDefault("content.lease", 2*time.Minute)
+	v.SetDefault("llm", map[string]any{})
 }
 
-// Load reads configuration. path may be empty, in which case only defaults
-// and environment variables apply.
+var envPlaceholderPattern = regexp.MustCompile(`\$\{env:([A-Za-z0-9_]+)\}`)
+
+// DefaultUserConfigPath returns ~/.config/alcor-learn/config.yaml if it exists.
+func DefaultUserConfigPath() string {
+	if os.Getenv("ALCOR_SERVER_MODE") == "test" {
+		return ""
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	candidate := filepath.Join(home, DefaultUserConfigDirRel, "config.yaml")
+	if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+		return candidate
+	}
+	return ""
+}
+
+// ParseSecretFile reads KEY=VALUE lines from secretPath. If the file does not
+// exist, an empty map is returned without error. Secret values are NEVER logged
+// or included in error messages.
+func ParseSecretFile(secretPath string) (map[string]string, error) {
+	out := map[string]string{}
+	if secretPath == "" {
+		return out, nil
+	}
+	f, err := os.Open(secretPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return out, nil
+		}
+		return nil, fmt.Errorf("open secret file: %w", err)
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "export ")
+		idx := strings.IndexByte(line, '=')
+		if idx <= 0 {
+			continue
+		}
+		key := strings.TrimSpace(line[:idx])
+		val := strings.TrimSpace(line[idx+1:])
+		if len(val) >= 2 && ((val[0] == '"' && val[len(val)-1] == '"') || (val[0] == '\'' && val[len(val)-1] == '\'')) {
+			val = val[1 : len(val)-1]
+		}
+		if key != "" {
+			out[key] = val
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read secret file: %w", err)
+	}
+	return out, nil
+}
+
+// InterpolateSecrets replaces all ${env:KEY} placeholders in raw YAML bytes.
+// Environment variable KEY takes precedence; if unset/empty, secrets[KEY] is used;
+// if still missing/empty, an error naming only KEY is returned immediately.
+func InterpolateSecrets(raw []byte, secrets map[string]string) ([]byte, error) {
+	var missing []string
+	seenMissing := map[string]bool{}
+	replaced := envPlaceholderPattern.ReplaceAllFunc(raw, func(match []byte) []byte {
+		sub := envPlaceholderPattern.FindSubmatch(match)
+		if len(sub) < 2 {
+			return match
+		}
+		key := string(sub[1])
+		if val, ok := os.LookupEnv(key); ok && strings.TrimSpace(val) != "" {
+			return []byte(val)
+		}
+		if secrets != nil {
+			if val, ok := secrets[key]; ok && strings.TrimSpace(val) != "" {
+				return []byte(val)
+			}
+		}
+		if !seenMissing[key] {
+			seenMissing[key] = true
+			missing = append(missing, key)
+		}
+		return match
+	})
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("missing required secret or environment variable: %s", strings.Join(missing, ", "))
+	}
+	return replaced, nil
+}
+
+func resolveSecretFiles(configPath string) (map[string]string, error) {
+	merged := map[string]string{}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		defaultSecret := filepath.Join(home, DefaultUserConfigDirRel, "config.secret")
+		m, err := ParseSecretFile(defaultSecret)
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range m {
+			merged[k] = v
+		}
+	}
+	if configPath != "" {
+		siblingSecret := filepath.Join(filepath.Dir(configPath), "config.secret")
+		m, err := ParseSecretFile(siblingSecret)
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range m {
+			merged[k] = v
+		}
+	}
+	return merged, nil
+}
+
+// Load reads configuration. If path is empty, ~/.config/alcor-learn/config.yaml
+// is used when present (outside test mode).
 func Load(path string) (*Config, error) {
 	v := viper.New()
 	setDefaults(v)
@@ -144,10 +374,26 @@ func Load(path string) (*Config, error) {
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
 
+	if path == "" {
+		path = DefaultUserConfigPath()
+	}
+
 	if path != "" {
-		v.SetConfigFile(path)
-		if err := v.ReadInConfig(); err != nil {
+		raw, err := os.ReadFile(path)
+		if err != nil {
 			return nil, fmt.Errorf("read config %q: %w", path, err)
+		}
+		secrets, err := resolveSecretFiles(path)
+		if err != nil {
+			return nil, err
+		}
+		interpolated, err := InterpolateSecrets(raw, secrets)
+		if err != nil {
+			return nil, fmt.Errorf("config %q: %w", path, err)
+		}
+		v.SetConfigType("yaml")
+		if err := v.ReadConfig(bytes.NewReader(interpolated)); err != nil {
+			return nil, fmt.Errorf("parse config %q: %w", path, err)
 		}
 	}
 
@@ -155,10 +401,124 @@ func Load(path string) (*Config, error) {
 	if err := v.Unmarshal(&cfg); err != nil {
 		return nil, fmt.Errorf("decode config: %w", err)
 	}
+	cfg.parseLLMProviders()
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	return &cfg, nil
+}
+
+var defaultProviderBaseURLs = map[string]string{
+	"deepseek":    "https://api.deepseek.com/v1",
+	"openai":      "https://api.openai.com/v1",
+	"siliconflow": "https://api.siliconflow.cn/v1",
+	"moonshot":    "https://api.moonshot.cn/v1",
+	"dashscope":   "https://dashscope.aliyuncs.com/compatible-mode/v1",
+}
+
+var defaultProviderModels = map[string]string{
+	"deepseek": "deepseek-chat",
+	"openai":   "gpt-4o-mini",
+}
+
+func (c *Config) parseLLMProviders() {
+	c.Providers = map[string]LLMProviderConfig{}
+	c.LLMTimeout = 90 * time.Second
+	if len(c.LLM) == 0 {
+		return
+	}
+	extractMap := func(m map[string]any) {
+		for rawKey, rawVal := range m {
+			key := strings.TrimSpace(rawKey)
+			switch strings.ToLower(key) {
+			case "default", "default_model", "active", "model":
+				if s, ok := rawVal.(string); ok {
+					c.LLMDefault = strings.TrimSpace(s)
+				}
+				continue
+			case "timeout":
+				if s, ok := rawVal.(string); ok {
+					if d, err := time.ParseDuration(s); err == nil && d > 0 {
+						c.LLMTimeout = d
+					}
+				}
+				continue
+			}
+			sub, ok := rawVal.(map[string]any)
+			if !ok {
+				continue
+			}
+			c.parseOneProvider(key, sub)
+		}
+	}
+	if nested, ok := c.LLM["providers"].(map[string]any); ok {
+		extractMap(nested)
+	}
+	extractMap(c.LLM)
+}
+
+func (c *Config) parseOneProvider(name string, sub map[string]any) {
+	if strings.EqualFold(name, "providers") {
+		return
+	}
+	if enabled, ok := sub["enabled"].(bool); ok && !enabled {
+		return
+	}
+	p := LLMProviderConfig{Name: name}
+	for k, v := range sub {
+		switch strings.ToLower(k) {
+		case "base_url", "baseurl", "endpoint", "url", "api_base":
+			if s, ok := v.(string); ok {
+				p.BaseURL = strings.TrimSpace(s)
+			}
+		case "api_key", "apikey", "key", "token", "secret":
+			if s, ok := v.(string); ok {
+				p.APIKey = strings.TrimSpace(s)
+			}
+		case "model", "default_model":
+			if s, ok := v.(string); ok {
+				p.Model = strings.TrimSpace(s)
+			}
+		case "models":
+			switch list := v.(type) {
+			case []any:
+				for _, item := range list {
+					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+						p.Models = append(p.Models, strings.TrimSpace(s))
+					} else if mItem, ok := item.(map[string]any); ok {
+						if id, ok := mItem["id"].(string); ok && strings.TrimSpace(id) != "" {
+							p.Models = append(p.Models, strings.TrimSpace(id))
+						} else if nm, ok := mItem["name"].(string); ok && strings.TrimSpace(nm) != "" {
+							p.Models = append(p.Models, strings.TrimSpace(nm))
+						}
+					}
+				}
+			case []string:
+				for _, s := range list {
+					if strings.TrimSpace(s) != "" {
+						p.Models = append(p.Models, strings.TrimSpace(s))
+					}
+				}
+			case string:
+				for _, s := range strings.Split(list, ",") {
+					if strings.TrimSpace(s) != "" {
+						p.Models = append(p.Models, strings.TrimSpace(s))
+					}
+				}
+			}
+		}
+	}
+	if p.BaseURL == "" {
+		p.BaseURL = defaultProviderBaseURLs[strings.ToLower(name)]
+	}
+	if p.Model == "" && len(p.Models) == 0 {
+		if defMod, ok := defaultProviderModels[strings.ToLower(name)]; ok {
+			p.Model = defMod
+		}
+	}
+	if p.Model != "" || len(p.Models) > 0 || p.APIKey != "" || p.BaseURL != "" {
+		c.Providers[name] = p
+	}
 }
 
 // Validate rejects configurations that would be unsafe or unusable.
