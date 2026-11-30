@@ -11,9 +11,9 @@
 | 探索、需求澄清与方案确认 | 完成 | `919ea21` |
 | 阶段 1：数据库迁移与用户档案/家庭关联模型 | 完成 | `919ea21` |
 | 阶段 2：视角切换中间件与自定义学习领域/科目 | 完成 | `400c306` |
-| 阶段 3：OpenAPI 契约与 HTTP 接口 | 完成 | 待记录 |
-| 阶段 4：前端个人中心、家庭分享、视角切换与自定义学科界面 | 进行中 | - |
-| 阶段 5：文档与端到端验证 | 待开始 | - |
+| 阶段 3：OpenAPI 契约与 HTTP 接口 | 完成 | `e2e3003` |
+| 阶段 4：前端个人中心、家庭分享、视角切换与自定义学科界面 | 完成 | 待记录 |
+| 阶段 5：文档与端到端验证 | 进行中 | - |
 
 ## 阶段 1 变更记录
 
@@ -32,3 +32,9 @@
 - 扩展 `server/internal/modules/user/handler.go` 暴露 `/family/accounts`、`/family/children`、`/family/relations/:id`、`/family/shares`、`/family/shares/preview/:token`、`/family/shares/accept` 等接口。
 - 扩展 `server/internal/modules/knowledge/handler.go` 暴露 `/knowledge/custom/domains`、`/knowledge/custom/points` 与 `/knowledge/templates/apply` 接口，并按当前视角用户过滤领域与知识点选项。
 - 在 `server/internal/app/app_test.go` 新增 `TestFamilySharingPerspectiveAndCustomSubjectsAPI` 端到端集成测试。
+
+## 阶段 4 变更记录
+
+- 升级 `web/src/api/client.ts` 与 `web/src/auth.tsx`：支持 `X-Act-As-User` 请求头、当前有效视角 `activeUser`、读写权限判断 `canWrite` 以及切换视角时的全局 React Query 缓存刷新。
+- 新增独立懒加载模块 `web/src/profile.tsx`：实现“个人档案与偏好”、“自定义科目与知识点”（含一键少儿“英语/数学/语文”与成人“工作/算法/职场英语”快捷模板）、“家庭子账号与分享授权”（创建/编辑小孩账号、生成分享链接、复制与撤销、接受家人分享码）以及 `/family/accept` 授权确认页面。
+- 升级 `web/src/App.tsx`、`web/src/pages.tsx` 与 `web/src/extensions.tsx`：在顶部导航栏提供视角切换器与子视角提示横幅，概览、图谱、学习记录、掌握度和内容发现全面支持多用户视角与关注主题过滤，后台用户管理支持查看与编辑扩展档案。

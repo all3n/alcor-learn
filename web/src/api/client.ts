@@ -2,6 +2,8 @@ import type { components } from './schema'
 
 export type Schema = components['schemas']
 export type User = Schema['User']
+export type LinkedAccount = Schema['LinkedAccount']
+export type ShareLink = Schema['ShareLink']
 export type Domain = Schema['Domain']
 export type Point = Schema['Point']
 export type PointOption = Schema['PointOption']
@@ -22,6 +24,7 @@ export type Page<T> = { items: T[]; total: number; page: number; page_size: numb
 
 const API_ROOT = '/api/v1'
 const TOKEN_KEY = 'alcor.access_token'
+const ACT_AS_KEY = 'alcor.act_as_user_id'
 
 export class ApiError extends Error {
   constructor(
@@ -36,7 +39,23 @@ export class ApiError extends Error {
 export const tokenStore = {
   get: () => sessionStorage.getItem(TOKEN_KEY),
   set: (token: string) => sessionStorage.setItem(TOKEN_KEY, token),
-  clear: () => sessionStorage.removeItem(TOKEN_KEY),
+  clear: () => {
+    sessionStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(ACT_AS_KEY)
+  },
+}
+
+export const actAsStore = {
+  get: (): number | null => {
+    const raw = sessionStorage.getItem(ACT_AS_KEY)
+    if (!raw) return null
+    const id = Number(raw)
+    return Number.isFinite(id) && id > 0 ? id : null
+  },
+  set: (userId: number | null) => {
+    if (!userId) sessionStorage.removeItem(ACT_AS_KEY)
+    else sessionStorage.setItem(ACT_AS_KEY, String(userId))
+  },
 }
 
 function queryString(params?: Record<string, unknown>) {
@@ -51,14 +70,16 @@ function queryString(params?: Record<string, unknown>) {
 
 export async function request<T>(
   path: string,
-  options: RequestInit & { query?: Record<string, unknown> } = {},
+  options: RequestInit & { query?: Record<string, unknown>; skipActAs?: boolean } = {},
 ): Promise<T> {
   const token = tokenStore.get()
+  const actAs = options.skipActAs ? null : actAsStore.get()
   const response = await fetch(`${API_ROOT}${path}${queryString(options.query)}`, {
     ...options,
     headers: {
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(actAs ? { 'X-Act-As-User': String(actAs) } : {}),
       ...options.headers,
     },
   })
@@ -73,13 +94,47 @@ export async function request<T>(
 
 export const api = {
   login: (body: { username: string; password: string }) =>
-    request<TokenResponse>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+    request<TokenResponse>('/auth/login', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
   register: (body: Record<string, unknown>) =>
-    request<TokenResponse>('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
-  authOptions: () => request<{ allow_register: boolean }>('/auth/options'),
-  me: () => request<User>('/auth/me'),
+    request<TokenResponse>('/auth/register', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  authOptions: () => request<{ allow_register: boolean }>('/auth/options', { skipActAs: true }),
+  me: (skipActAs = false) => request<User>('/auth/me', { skipActAs }),
+  updateProfile: (body: Record<string, unknown>) =>
+    request<User>('/auth/profile', { method: 'PUT', body: JSON.stringify(body) }),
+  changePassword: (body: { old_password: string; new_password: string }) =>
+    request<void>('/auth/password', { method: 'PUT', body: JSON.stringify(body), skipActAs: true }),
+  linkedAccounts: () => request<LinkedAccount[]>('/family/accounts', { skipActAs: true }),
+  createChild: (body: Record<string, unknown>) =>
+    request<User>('/family/children', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  updateChild: (id: number, body: Record<string, unknown>) =>
+    request<User>(`/family/children/${id}`, { method: 'PUT', body: JSON.stringify(body), skipActAs: true }),
+  removeRelation: (id: number) =>
+    request<void>(`/family/relations/${id}`, { method: 'DELETE', skipActAs: true }),
+  shareLinks: () => request<ShareLink[]>('/family/shares', { skipActAs: true }),
+  createShareLink: (body: Record<string, unknown>) =>
+    request<ShareLink>('/family/shares', { method: 'POST', body: JSON.stringify(body) }),
+  previewShareLink: (token: string) =>
+    request<ShareLink>(`/family/shares/preview/${encodeURIComponent(token)}`, { skipActAs: true }),
+  acceptShareLink: (body: { token: string; relation_label?: string }) =>
+    request<LinkedAccount>('/family/shares/accept', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  revokeShareLink: (id: number) =>
+    request<void>(`/family/shares/${id}`, { method: 'DELETE', skipActAs: true }),
   overview: () => request<Overview>('/dashboard/overview'),
   domains: () => request<Domain[]>('/knowledge/domains'),
+  createCustomDomain: (body: Record<string, unknown>) =>
+    request<Domain>('/knowledge/custom/domains', { method: 'POST', body: JSON.stringify(body) }),
+  updateCustomDomain: (id: number, body: Record<string, unknown>) =>
+    request<Domain>(`/knowledge/custom/domains/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteCustomDomain: (id: number) =>
+    request<void>(`/knowledge/custom/domains/${id}`, { method: 'DELETE' }),
+  createCustomPoint: (body: Record<string, unknown>) =>
+    request<Point>('/knowledge/custom/points', { method: 'POST', body: JSON.stringify(body) }),
+  updateCustomPoint: (id: number, body: Record<string, unknown>) =>
+    request<Point>(`/knowledge/custom/points/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteCustomPoint: (id: number) =>
+    request<void>(`/knowledge/custom/points/${id}`, { method: 'DELETE' }),
+  applyKnowledgeTemplate: (template: 'child_k12' | 'adult_career') =>
+    request<Domain[]>('/knowledge/templates/apply', { method: 'POST', body: JSON.stringify({ template }) }),
   points: (query: Record<string, unknown> = {}) => request<Page<Point>>('/knowledge/points', { query }),
   pointOptions: (domainId?: number) => request<PointOption[]>('/knowledge/points/options', { query: { domain_id: domainId } }),
   graph: (domainId?: number) => request<Graph>('/knowledge/graph', { query: { domain_id: domainId } }),
@@ -89,33 +144,33 @@ export const api = {
   heatmap: () => request<Schema['DailyMinutes'][]>('/learning/heatmap'),
   masteries: (dueOnly?: boolean) => request<Mastery[]>('/mastery', { query: { due_only: dueOnly || undefined } }),
   assess: (body: Record<string, unknown>) => request<Mastery>('/mastery/assessments', { method: 'POST', body: JSON.stringify(body) }),
-  adminStats: () => request<AdminStats>('/admin/stats'),
-  users: (query: Record<string, unknown> = {}) => request<Page<User>>('/admin/users', { query }),
-  createUser: (body: Record<string, unknown>) => request<User>('/admin/users', { method: 'POST', body: JSON.stringify(body) }),
-  updateUser: (id: number, body: Record<string, unknown>) => request<User>(`/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  createDomain: (body: Record<string, unknown>) => request<Domain>('/admin/knowledge/domains', { method: 'POST', body: JSON.stringify(body) }),
-  deleteDomain: (id: number) => request<void>(`/admin/knowledge/domains/${id}`, { method: 'DELETE' }),
-  createPoint: (body: Record<string, unknown>) => request<Point>('/admin/knowledge/points', { method: 'POST', body: JSON.stringify(body) }),
-  deletePoint: (id: number) => request<void>(`/admin/knowledge/points/${id}`, { method: 'DELETE' }),
+  adminStats: () => request<AdminStats>('/admin/stats', { skipActAs: true }),
+  users: (query: Record<string, unknown> = {}) => request<Page<User>>('/admin/users', { query, skipActAs: true }),
+  createUser: (body: Record<string, unknown>) => request<User>('/admin/users', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  updateUser: (id: number, body: Record<string, unknown>) => request<User>(`/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(body), skipActAs: true }),
+  createDomain: (body: Record<string, unknown>) => request<Domain>('/admin/knowledge/domains', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  deleteDomain: (id: number) => request<void>(`/admin/knowledge/domains/${id}`, { method: 'DELETE', skipActAs: true }),
+  createPoint: (body: Record<string, unknown>) => request<Point>('/admin/knowledge/points', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  deletePoint: (id: number) => request<void>(`/admin/knowledge/points/${id}`, { method: 'DELETE', skipActAs: true }),
   relations: () => request<Relation[]>('/knowledge/relations'),
-  createRelation: (body: Record<string, unknown>) => request<Relation>('/admin/knowledge/relations', { method: 'POST', body: JSON.stringify(body) }),
-  deleteRelation: (id: number) => request<void>(`/admin/knowledge/relations/${id}`, { method: 'DELETE' }),
-  contentChannels: (admin = false) => request<ContentChannel[]>(`${admin ? '/admin' : ''}/content/channels`),
+  createRelation: (body: Record<string, unknown>) => request<Relation>('/admin/knowledge/relations', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  deleteRelation: (id: number) => request<void>(`/admin/knowledge/relations/${id}`, { method: 'DELETE', skipActAs: true }),
+  contentChannels: (admin = false) => request<ContentChannel[]>(`${admin ? '/admin' : ''}/content/channels`, { skipActAs: admin }),
   contentItems: (query: Record<string, unknown> = {}) => request<Page<ContentItem>>('/content/items', { query }),
   contentItem: (id: number) => request<ContentItem>(`/content/items/${id}`),
   createLogFromContent: (id: number, body: Record<string, unknown>) => request<LearningLog>(`/content/items/${id}/create-log`, { method: 'POST', body: JSON.stringify(body) }),
-  createContentChannel: (body: Record<string, unknown>) => request<ContentChannel>('/admin/content/channels', { method: 'POST', body: JSON.stringify(body) }),
-  updateContentChannel: (id: number, body: Record<string, unknown>) => request<ContentChannel>(`/admin/content/channels/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteContentChannel: (id: number) => request<void>(`/admin/content/channels/${id}`, { method: 'DELETE' }),
-  syncContentChannel: (id: number) => request<{ accepted: boolean }>(`/admin/content/channels/${id}/sync`, { method: 'POST' }),
-  contentSyncRuns: (channelId?: number) => request<ContentSyncRun[]>('/admin/content/sync-runs', { query: { channel_id: channelId } }),
-  plugins: () => request<PluginInstallation[]>('/admin/plugins'),
-  installPlugin: (body: Record<string, unknown>) => request<PluginInstallation>('/admin/plugins/install', { method: 'POST', body: JSON.stringify(body) }),
-  uninstallPlugin: (id: string) => request<void>(`/admin/plugins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  checkPluginUpdates: (id: string) => request<{ available: boolean; update: { version?: string } }>(`/admin/plugins/${encodeURIComponent(id)}/check-updates`, { method: 'POST' }),
-  upgradePlugin: (id: string, body: Record<string, unknown>) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/upgrade`, { method: 'POST', body: JSON.stringify(body) }),
-  rollbackPlugin: (id: string) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/rollback`, { method: 'POST' }),
-  setPluginEnabled: (id: string, enabled: boolean) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' }),
-  setPluginPolicy: (id: string, policy: string) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/policy`, { method: 'PUT', body: JSON.stringify({ policy }) }),
-  pluginOperations: (id: string) => request<PluginOperation[]>(`/admin/plugins/${encodeURIComponent(id)}/operations`),
+  createContentChannel: (body: Record<string, unknown>) => request<ContentChannel>('/admin/content/channels', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  updateContentChannel: (id: number, body: Record<string, unknown>) => request<ContentChannel>(`/admin/content/channels/${id}`, { method: 'PUT', body: JSON.stringify(body), skipActAs: true }),
+  deleteContentChannel: (id: number) => request<void>(`/admin/content/channels/${id}`, { method: 'DELETE', skipActAs: true }),
+  syncContentChannel: (id: number) => request<{ accepted: boolean }>(`/admin/content/channels/${id}/sync`, { method: 'POST', skipActAs: true }),
+  contentSyncRuns: (channelId?: number) => request<ContentSyncRun[]>('/admin/content/sync-runs', { query: { channel_id: channelId }, skipActAs: true }),
+  plugins: () => request<PluginInstallation[]>('/admin/plugins', { skipActAs: true }),
+  installPlugin: (body: Record<string, unknown>) => request<PluginInstallation>('/admin/plugins/install', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  uninstallPlugin: (id: string) => request<void>(`/admin/plugins/${encodeURIComponent(id)}`, { method: 'DELETE', skipActAs: true }),
+  checkPluginUpdates: (id: string) => request<{ available: boolean; update: { version?: string } }>(`/admin/plugins/${encodeURIComponent(id)}/check-updates`, { method: 'POST', skipActAs: true }),
+  upgradePlugin: (id: string, body: Record<string, unknown>) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/upgrade`, { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  rollbackPlugin: (id: string) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/rollback`, { method: 'POST', skipActAs: true }),
+  setPluginEnabled: (id: string, enabled: boolean) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST', skipActAs: true }),
+  setPluginPolicy: (id: string, policy: string) => request<PluginInstallation>(`/admin/plugins/${encodeURIComponent(id)}/policy`, { method: 'PUT', body: JSON.stringify({ policy }), skipActAs: true }),
+  pluginOperations: (id: string) => request<PluginOperation[]>(`/admin/plugins/${encodeURIComponent(id)}/operations`, { skipActAs: true }),
 }

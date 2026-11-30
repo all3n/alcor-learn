@@ -12,6 +12,7 @@ import dayjs from 'dayjs'
 import {
   api, ApiError, type ContentChannel, type ContentItem, type PluginInstallation,
 } from './api/client'
+import { useAuth } from './auth'
 
 const { Title, Paragraph, Text } = Typography
 
@@ -22,6 +23,7 @@ function PageTitle({ title, description, action }: { title: string; description:
 function errorText(error: unknown) { return error instanceof ApiError ? error.message : '操作失败' }
 
 export function ContentDiscoveryPage() {
+  const { activeUser, canWrite } = useAuth()
   const [page, setPage] = useState(1)
   const [filters, setFilters] = useState<Record<string, unknown>>({})
   const [selected, setSelected] = useState<ContentItem>()
@@ -32,7 +34,24 @@ export function ContentDiscoveryPage() {
   const items = useQuery({ queryKey: ['content-items', page, filters], queryFn: () => api.contentItems({ page, page_size: 12, ...filters }) })
   const createLog = useMutation({ mutationFn: (values: Record<string, unknown>) => api.createLogFromContent(selected!.id!, values), onSuccess: () => { message.success('已加入学习记录'); setSelected(undefined); form.resetFields(); queryClient.invalidateQueries({ queryKey: ['logs'] }) }, onError: (error) => message.error(errorText(error)) })
   return <>
-    <PageTitle title="内容发现" description="浏览最新英语新闻、论文与其他外部学习素材，并将有价值的内容纳入学习记录。" />
+    <PageTitle
+      title="内容发现"
+      description="浏览最新英语新闻、论文与其他外部学习素材，并将有价值的内容纳入学习记录。"
+      action={activeUser?.focus_topics?.length ? (
+        <Space wrap size={6}>
+          <Text type="secondary">关注主题：</Text>
+          {activeUser.focus_topics.map((topic) => (
+            <Tag.CheckableTag
+              key={topic}
+              checked={filters.topic === topic}
+              onChange={(checked) => { setPage(1); setFilters((cur) => ({ ...cur, topic: checked ? topic : undefined })) }}
+            >
+              {topic}
+            </Tag.CheckableTag>
+          ))}
+        </Space>
+      ) : undefined}
+    />
     <section className="panel content-toolbar"><Input.Search allowClear placeholder="搜索标题或摘要" onSearch={(keyword) => { setPage(1); setFilters((current) => ({ ...current, keyword })) }} /><Select allowClear placeholder="全部渠道" options={channels.data?.map((channel) => ({ value: channel.id, label: channel.name }))} onChange={(channel_id) => { setPage(1); setFilters((current) => ({ ...current, channel_id })) }} /><Select allowClear placeholder="全部类型" options={[{ value: 'article', label: '文章' }, { value: 'audio', label: '音频' }, { value: 'paper', label: '论文' }, { value: 'video', label: '视频' }]} onChange={(content_type) => { setPage(1); setFilters((current) => ({ ...current, content_type })) }} /></section>
     <section className="panel table-panel"><Table<ContentItem> rowKey="id" loading={items.isLoading} dataSource={items.data?.items} pagination={false} scroll={{ x: 920 }} columns={[
       { title: '内容', dataIndex: 'title', render: (value, row) => <div className="content-title"><strong>{value}</strong><small>{row.summary || '暂无摘要'}</small></div> },
@@ -40,7 +59,7 @@ export function ContentDiscoveryPage() {
       { title: '作者', dataIndex: 'authors', width: 160, render: (value: string[]) => value?.join(', ') || '-' },
       { title: '发布时间', dataIndex: 'published_at', width: 150, render: (value) => value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-' },
       { title: '音频', dataIndex: 'audio_url', width: 230, render: (value) => value ? <audio className="content-audio" controls preload="none" src={value} /> : '-' },
-      { title: '操作', width: 110, fixed: 'right', render: (_, row) => <Space size={4}><Tooltip title="打开原文"><Button type="text" icon={<ExportOutlined />} onClick={() => window.open(row.url, '_blank', 'noopener,noreferrer')} /></Tooltip><Button type="link" onClick={() => setSelected(row)}>记录学习</Button></Space> },
+      { title: '操作', width: 110, fixed: 'right', render: (_, row) => <Space size={4}><Tooltip title="打开原文"><Button type="text" icon={<ExportOutlined />} onClick={() => window.open(row.url, '_blank', 'noopener,noreferrer')} /></Tooltip>{canWrite && <Button type="link" onClick={() => setSelected(row)}>记录学习</Button>}</Space> },
     ]} /><Pagination current={page} total={items.data?.total} pageSize={12} showSizeChanger={false} onChange={setPage} /></section>
     <Modal title="记录这次学习" open={Boolean(selected)} onCancel={() => setSelected(undefined)} onOk={() => form.submit()} confirmLoading={createLog.isPending}><Form form={form} layout="vertical" initialValues={{ duration_minutes: 20 }} onFinish={createLog.mutate}><Text strong>{selected?.title}</Text><Form.Item name="duration_minutes" label="学习时长（分钟）" style={{ marginTop: 18 }}><InputNumber min={0} max={1440} style={{ width: '100%' }} /></Form.Item></Form></Modal>
   </>

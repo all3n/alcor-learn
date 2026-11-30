@@ -58,20 +58,30 @@ export function LoginPage() {
 }
 
 export function DashboardPage() {
-  const { data, isLoading } = useQuery({ queryKey: ['overview'], queryFn: api.overview })
+  const { activeUser } = useAuth()
+  const { data, isLoading } = useQuery({ queryKey: ['overview', activeUser?.id], queryFn: api.overview })
   if (isLoading) return <div className="page-loading">正在整理学习档案…</div>
   if (!data) return <Empty description="暂无概览数据" />
+  const focusSet = new Set(activeUser?.focus_domain_ids || [])
+  const focusedDomains = focusSet.size > 0 ? data.domains.filter((d) => focusSet.has(d.domain_id)) : data.domains
+  const radarDomains = focusedDomains.length > 0 ? focusedDomains : data.domains
   const radar = {
     tooltip: {},
-    radar: { indicator: data.domains.map((item) => ({ name: item.name, max: 100 })), splitNumber: 4, axisName: { color: '#475569' } },
-    series: [{ type: 'radar', data: [{ value: data.domains.map((item) => item.avg_mastery), name: '掌握度', areaStyle: { color: 'rgba(15,118,110,.22)' }, lineStyle: { color: '#0f766e' }, itemStyle: { color: '#0f766e' } }] }],
+    radar: { indicator: radarDomains.map((item) => ({ name: item.name, max: 100 })), splitNumber: 4, axisName: { color: '#475569' } },
+    series: [{ type: 'radar', data: [{ value: radarDomains.map((item) => item.avg_mastery), name: '掌握度', areaStyle: { color: 'rgba(15,118,110,.22)' }, lineStyle: { color: '#0f766e' }, itemStyle: { color: '#0f766e' } }] }],
   }
   const distribution = {
     tooltip: { trigger: 'item' },
     series: [{ type: 'pie', radius: ['55%', '78%'], label: { formatter: '{b}\n{c}' }, data: levelMeta.map((meta, level) => ({ name: meta.name, value: data.level_distribution[String(level)] || 0, itemStyle: { color: meta.color } })) }],
   }
+  const profileSummary = [
+    activeUser?.display_name || activeUser?.username,
+    activeUser?.age != null ? `${activeUser.age} 岁` : '',
+    activeUser?.grade_or_title || '',
+    activeUser?.learning_goal ? `目标：${activeUser.learning_goal}` : '关注知识覆盖、掌握变化和今天需要处理的复习。',
+  ].filter(Boolean).join(' · ')
   return <>
-    <PageTitle title="学习概览" description="关注知识覆盖、掌握变化和今天需要处理的复习。" />
+    <PageTitle title={`学习概览 · ${activeUser?.display_name || activeUser?.username || ''}`} description={profileSummary} />
     <div className="metric-grid">
       <Statistic title="平均掌握度" value={data.avg_mastery} suffix="%" precision={1} />
       <Statistic title="待复习" value={data.due_reviews} prefix={<ClockCircleOutlined />} />
@@ -79,7 +89,7 @@ export function DashboardPage() {
       <Statistic title="已覆盖知识点" value={data.tracked_points} suffix={`/ ${data.total_points}`} />
     </div>
     <Row gutter={[20, 20]} className="dashboard-grid">
-      <Col xs={24} xl={14}><section className="panel"><div className="section-heading"><Title level={4}>领域掌握画像</Title><Text type="secondary">按已评估知识点计算</Text></div>{data.domains.length ? <ReactECharts option={radar} className="chart-lg" /> : <Empty />}</section></Col>
+      <Col xs={24} xl={14}><section className="panel"><div className="section-heading"><Title level={4}>领域掌握画像</Title><Text type="secondary">按已评估知识点计算</Text></div>{radarDomains.length ? <ReactECharts option={radar} className="chart-lg" /> : <Empty description="可前往“个人与家庭”一键启用少儿/成人学科模板" />}</section></Col>
       <Col xs={24} xl={10}><section className="panel"><div className="section-heading"><Title level={4}>掌握等级</Title><Text type="secondary">共 {data.total_points} 个知识点</Text></div><ReactECharts option={distribution} className="chart-lg" /></section></Col>
       <Col xs={24} lg={12}><section className="panel"><div className="section-heading"><Title level={4}>到期复习</Title><Text type="secondary">按计划时间排序</Text></div>{data.due_list.length ? <div className="compact-list">{data.due_list.map((item) => <div key={item.point_id}><span><CheckCircleOutlined /> 知识点 #{item.point_id}</span><Tag color={levelMeta[item.level].color}>{levelMeta[item.level].name} · {item.effective_score.toFixed(0)}%</Tag></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前没有到期复习" />}</section></Col>
       <Col xs={24} lg={12}><section className="panel"><div className="section-heading"><Title level={4}>近期学习</Title><Text type="secondary">连续学习 {data.learning.streak_days} 天</Text></div>{data.recent_logs.length ? <div className="compact-list">{data.recent_logs.map((item) => <div key={item.id}><span><strong>{item.title}</strong><small>{dayjs(item.studied_at).format('MM月DD日')} · {item.duration_minutes} 分钟</small></span><Tag>{logTypes.find((x) => x.value === item.type)?.label}</Tag></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有学习记录" />}</section></Col>
@@ -88,9 +98,10 @@ export function DashboardPage() {
 }
 
 export function GraphPage() {
+  const { activeUser } = useAuth()
   const [domainId, setDomainId] = useState<number>()
-  const domains = useQuery({ queryKey: ['domains'], queryFn: api.domains })
-  const graph = useQuery({ queryKey: ['graph', domainId], queryFn: () => api.graph(domainId) })
+  const domains = useQuery({ queryKey: ['domains', activeUser?.id], queryFn: api.domains })
+  const graph = useQuery({ queryKey: ['graph', activeUser?.id, domainId], queryFn: () => api.graph(domainId) })
   const option = useMemo(() => ({
     tooltip: { formatter: ({ data }: { data: { name?: string; mastery?: number | null } }) => data.name ? `${data.name}<br/>掌握度 ${data.mastery == null ? '未评估' : `${data.mastery.toFixed(0)}%`}` : '' },
     legend: [{ data: graph.data?.categories.map((item) => item.name) || [], bottom: 8 }],
@@ -109,23 +120,24 @@ export function GraphPage() {
 }
 
 export function LearningPage() {
+  const { activeUser, canWrite } = useAuth()
   const [page, setPage] = useState(1)
   const [open, setOpen] = useState(false)
   const [form] = Form.useForm()
   const queryClient = useQueryClient()
   const { message } = AntApp.useApp()
-  const logs = useQuery({ queryKey: ['logs', page], queryFn: () => api.logs({ page, page_size: 10 }) })
-  const points = useQuery({ queryKey: ['point-options'], queryFn: () => api.pointOptions() })
+  const logs = useQuery({ queryKey: ['logs', activeUser?.id, page], queryFn: () => api.logs({ page, page_size: 10 }) })
+  const points = useQuery({ queryKey: ['point-options', activeUser?.id], queryFn: () => api.pointOptions() })
   const create = useMutation({ mutationFn: api.createLog, onSuccess: () => { message.success('学习记录已保存'); setOpen(false); form.resetFields(); queryClient.invalidateQueries({ queryKey: ['logs'] }); queryClient.invalidateQueries({ queryKey: ['overview'] }) }, onError: (e) => message.error(errorText(e)) })
   const remove = useMutation({ mutationFn: api.deleteLog, onSuccess: () => { message.success('记录已删除'); queryClient.invalidateQueries({ queryKey: ['logs'] }); queryClient.invalidateQueries({ queryKey: ['overview'] }) }, onError: (e) => message.error(errorText(e)) })
   return <>
-    <PageTitle title="学习记录" description="记录真实投入，并把学习活动连接到对应知识点。" action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>记录学习</Button>} />
+    <PageTitle title="学习记录" description="记录真实投入，并把学习活动连接到对应知识点。" action={canWrite ? <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>记录学习</Button> : <Tag color="gold">只读视角</Tag>} />
     <section className="panel table-panel"><Table rowKey="id" loading={logs.isLoading} dataSource={logs.data?.items} pagination={false} scroll={{ x: 760 }} columns={[
       { title: '学习内容', dataIndex: 'title', render: (value, row: LearningLog) => <div><strong>{value}</strong><small className="table-subline">{row.content || '暂无笔记'}</small></div> },
       { title: '类型', dataIndex: 'type', width: 100, render: (value) => <Tag>{logTypes.find((x) => x.value === value)?.label}</Tag> },
       { title: '时长', dataIndex: 'duration_minutes', width: 100, render: (value) => `${value} 分钟` },
       { title: '学习时间', dataIndex: 'studied_at', width: 160, render: (value) => dayjs(value).format('YYYY-MM-DD HH:mm') },
-      { title: '操作', width: 72, render: (_, row: LearningLog) => <Popconfirm title="删除这条学习记录？" onConfirm={() => remove.mutate(row.id)}><Button danger type="text" icon={<DeleteOutlined />} aria-label="删除" /></Popconfirm> },
+      ...(canWrite ? [{ title: '操作', width: 72, render: (_: unknown, row: LearningLog) => <Popconfirm title="删除这条学习记录？" onConfirm={() => remove.mutate(row.id)}><Button danger type="text" icon={<DeleteOutlined />} aria-label="删除" /></Popconfirm> }] : []),
     ]} /><Pagination current={page} total={logs.data?.total} pageSize={10} showSizeChanger={false} onChange={setPage} /></section>
     <Modal title="记录一次学习" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} confirmLoading={create.isPending}>
       <Form form={form} layout="vertical" initialValues={{ type: 'reading', duration_minutes: 30, studied_at: dayjs() }} onFinish={(values) => create.mutate({ ...values, studied_at: values.studied_at.toISOString() })}>
@@ -140,17 +152,18 @@ export function LearningPage() {
 }
 
 export function MasteryPage() {
+  const { activeUser, canWrite } = useAuth()
   const [dueOnly, setDueOnly] = useState(false)
   const [open, setOpen] = useState(false)
   const [form] = Form.useForm()
   const queryClient = useQueryClient()
   const { message } = AntApp.useApp()
-  const masteries = useQuery({ queryKey: ['masteries', dueOnly], queryFn: () => api.masteries(dueOnly) })
-  const points = useQuery({ queryKey: ['point-options'], queryFn: () => api.pointOptions() })
+  const masteries = useQuery({ queryKey: ['masteries', activeUser?.id, dueOnly], queryFn: () => api.masteries(dueOnly) })
+  const points = useQuery({ queryKey: ['point-options', activeUser?.id], queryFn: () => api.pointOptions() })
   const names = new Map(points.data?.map((p) => [p.id, p.name]))
   const assess = useMutation({ mutationFn: api.assess, onSuccess: () => { message.success('评估已记录'); setOpen(false); form.resetFields(); ['masteries', 'overview', 'graph'].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] })) }, onError: (e) => message.error(errorText(e)) })
   return <>
-    <PageTitle title="掌握度" description="用评估更新知识状态，系统会依据遗忘曲线安排下一次复习。" action={<Space><Checkbox checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)}>仅看待复习</Checkbox><Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>新增评估</Button></Space>} />
+    <PageTitle title="掌握度" description="用评估更新知识状态，系统会依据遗忘曲线安排下一次复习。" action={<Space><Checkbox checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)}>仅看待复习</Checkbox>{canWrite && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>新增评估</Button>}</Space>} />
     <div className="mastery-list">{masteries.data?.map((item) => <Card key={item.point_id} size="small"><Flex justify="space-between" align="center"><div><strong>{names.get(item.point_id) || `知识点 #${item.point_id}`}</strong><small>复习 {item.review_count} 次 · 稳定期 {item.stability_days.toFixed(1)} 天</small></div><Tag color={levelMeta[item.level].color}>{levelMeta[item.level].name}</Tag></Flex><Progress percent={Math.round(item.effective_score)} strokeColor={levelMeta[item.level].color} /><Flex justify="space-between"><Text type="secondary">保持率 {Math.round(item.retention * 100)}%</Text><Text type={item.due ? 'danger' : 'secondary'}>{item.due ? '已到复习时间' : `下次 ${dayjs(item.next_review_at).format('MM-DD')}`}</Text></Flex></Card>)}</div>
     {!masteries.isLoading && !masteries.data?.length && <Empty description={dueOnly ? '没有待复习知识点' : '还没有掌握度评估'} />}
     <Modal title="新增掌握度评估" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} confirmLoading={assess.isPending}>
@@ -173,19 +186,26 @@ export function AdminOverviewPage() {
 export function AdminUsersPage() {
   const [page, setPage] = useState(1)
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<User | null>(null)
   const [form] = Form.useForm()
   const queryClient = useQueryClient()
   const { message } = AntApp.useApp()
   const users = useQuery({ queryKey: ['users', page], queryFn: () => api.users({ page, page_size: 10 }) })
-  const create = useMutation({ mutationFn: api.createUser, onSuccess: () => { message.success('用户已创建'); setOpen(false); form.resetFields(); queryClient.invalidateQueries({ queryKey: ['users'] }) }, onError: (e) => message.error(errorText(e)) })
+  const save = useMutation({
+    mutationFn: (values: Record<string, unknown>) => editing ? api.updateUser(editing.id, values) : api.createUser(values),
+    onSuccess: () => { message.success(editing ? '用户信息已更新' : '用户已创建'); setOpen(false); setEditing(null); form.resetFields(); queryClient.invalidateQueries({ queryKey: ['users'] }) },
+    onError: (e) => message.error(errorText(e)),
+  })
   const update = useMutation({ mutationFn: ({ user, status }: { user: User; status: string }) => api.updateUser(user.id, { status }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ['users'] }), onError: (e) => message.error(errorText(e)) })
-  return <><PageTitle title="用户管理" description="管理账号角色与启用状态，服务端会保护最后一个管理员。" action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>新建用户</Button>} /><section className="panel table-panel"><Table rowKey="id" dataSource={users.data?.items} loading={users.isLoading} pagination={false} scroll={{ x: 720 }} columns={[
-    { title: '用户', dataIndex: 'username', render: (value, row: User) => <div><strong>{row.display_name || value}</strong><small className="table-subline">@{value} · {row.email || '未填写邮箱'}</small></div> },
-    { title: '角色', dataIndex: 'role', width: 110, render: (value) => <Tag color={value === 'admin' ? 'gold' : 'blue'}>{value === 'admin' ? '管理员' : '学习者'}</Tag> },
-    { title: '状态', dataIndex: 'status', width: 110, render: (value) => <Tag color={value === 'active' ? 'green' : 'default'}>{value === 'active' ? '启用' : '停用'}</Tag> },
-    { title: '最近登录', dataIndex: 'last_login_at', width: 160, render: (value) => value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '从未登录' },
-    { title: '操作', width: 100, render: (_, row: User) => <Button type="link" onClick={() => update.mutate({ user: row, status: row.status === 'active' ? 'disabled' : 'active' })}>{row.status === 'active' ? '停用' : '启用'}</Button> },
-  ]} /><Pagination current={page} total={users.data?.total} pageSize={10} showSizeChanger={false} onChange={setPage} /></section><Modal title="新建用户" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} confirmLoading={create.isPending}><Form form={form} layout="vertical" initialValues={{ role: 'learner' }} onFinish={(v) => create.mutate(v)}><Form.Item name="username" label="用户名" rules={[{ required: true }, { min: 3 }]}><Input /></Form.Item><Form.Item name="display_name" label="显示名称"><Input /></Form.Item><Form.Item name="password" label="初始密码" rules={[{ required: true }, { min: 8 }]}><Input.Password /></Form.Item><Form.Item name="role" label="角色"><Select options={[{ value: 'learner', label: '学习者' }, { value: 'admin', label: '管理员' }]} /></Form.Item></Form></Modal></>
+  const stageLabels: Record<string, string> = { preschool: '学龄前', primary: '小学', middle: '初中', high: '高中', university: '大学', adult: '成人' }
+  return <><PageTitle title="用户管理" description="管理账号角色、个人档案（年龄/阶段/学习目标）与启用状态，服务端会保护最后一个管理员。" action={<Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); form.resetFields(); form.setFieldsValue({ role: 'learner', learner_stage: 'adult' }); setOpen(true) }}>新建用户</Button>} /><section className="panel table-panel"><Table rowKey="id" dataSource={users.data?.items} loading={users.isLoading} pagination={false} scroll={{ x: 880 }} columns={[
+    { title: '用户', dataIndex: 'username', render: (value, row: User) => <div><strong>{row.display_name || value}</strong> {row.managed_by_user_id ? <Tag color="purple">关联子账号</Tag> : null}<small className="table-subline">@{value} · {row.email || '未填写邮箱'}</small></div> },
+    { title: '档案 / 阶段', render: (_, row: User) => <div><Tag color="cyan">{stageLabels[row.learner_stage] || row.learner_stage}</Tag>{row.age != null ? <Tag>{row.age} 岁</Tag> : null}<small className="table-subline">{row.grade_or_title || ''} {row.learning_goal ? `· ${row.learning_goal}` : ''}</small></div> },
+    { title: '角色', dataIndex: 'role', width: 100, render: (value) => <Tag color={value === 'admin' ? 'gold' : 'blue'}>{value === 'admin' ? '管理员' : '学习者'}</Tag> },
+    { title: '状态', dataIndex: 'status', width: 90, render: (value) => <Tag color={value === 'active' ? 'green' : 'default'}>{value === 'active' ? '启用' : '停用'}</Tag> },
+    { title: '最近登录', dataIndex: 'last_login_at', width: 150, render: (value) => value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '从未登录' },
+    { title: '操作', width: 140, render: (_, row: User) => <Space size={4}><Button type="link" size="small" onClick={() => { setEditing(row); form.setFieldsValue(row); setOpen(true) }}>编辑</Button><Button type="link" size="small" onClick={() => update.mutate({ user: row, status: row.status === 'active' ? 'disabled' : 'active' })}>{row.status === 'active' ? '停用' : '启用'}</Button></Space> },
+  ]} /><Pagination current={page} total={users.data?.total} pageSize={10} showSizeChanger={false} onChange={setPage} /></section><Modal title={editing ? `编辑用户：${editing.display_name || editing.username}` : '新建用户'} open={open} onCancel={() => { setOpen(false); setEditing(null) }} onOk={() => form.submit()} confirmLoading={save.isPending}><Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}><Row gutter={12}><Col span={12}><Form.Item name="username" label="用户名" rules={[{ required: !editing }, { min: 3 }]}><Input disabled={Boolean(editing)} /></Form.Item></Col><Col span={12}><Form.Item name="display_name" label="显示名称"><Input /></Form.Item></Col></Row><Row gutter={12}><Col span={12}><Form.Item name="password" label={editing ? '重置密码（留空不改）' : '初始密码'} rules={editing ? [] : [{ required: true }, { min: 8 }]}><Input.Password /></Form.Item></Col><Col span={12}><Form.Item name="role" label="角色"><Select options={[{ value: 'learner', label: '学习者' }, { value: 'admin', label: '管理员' }]} /></Form.Item></Col></Row><Row gutter={12}><Col span={8}><Form.Item name="age" label="年龄"><InputNumber min={0} max={130} style={{ width: '100%' }} /></Form.Item></Col><Col span={8}><Form.Item name="learner_stage" label="阶段"><Select options={[{ value: 'preschool', label: '学龄前' }, { value: 'primary', label: '小学' }, { value: 'middle', label: '初中' }, { value: 'high', label: '高中' }, { value: 'university', label: '大学' }, { value: 'adult', label: '成人' }]} /></Form.Item></Col><Col span={8}><Form.Item name="grade_or_title" label="年级/职业"><Input /></Form.Item></Col></Row><Form.Item name="learning_goal" label="学习目标"><Input.TextArea rows={2} /></Form.Item></Form></Modal></>
 }
 
 export function AdminKnowledgePage() {
