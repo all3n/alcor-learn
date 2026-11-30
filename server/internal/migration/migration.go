@@ -27,6 +27,7 @@ func all() []*gormigrate.Migration {
 		m20261130_0001Init(),
 		m20261130_0002PluginsContent(),
 		m20261130_0003UserProfilesFamily(),
+		m20261130_0004LanguageLearning(),
 	}
 }
 

@@ -40,6 +40,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | 阶段性本地提交规则 | verified | [0003-stage-commit-checkpoints](tasks/0003-stage-commit-checkpoints/README.md) |
 | 可插拔内容渠道 | verified | [0004-pluggable-content-sources](tasks/0004-pluggable-content-sources/README.md) |
 | 用户档案、家庭子账号与自定义领域视角 | verified | [0005-user-profiles-and-family-accounts](tasks/0005-user-profiles-and-family-accounts/README.md) |
+| 多语种学习与语言能力衡量指标 | in_progress | [0006-language-learning-metrics](tasks/0006-language-learning-metrics/README.md) |
 
 ## 新任务流程
 
