@@ -1447,6 +1447,10 @@ export interface components {
              * @enum {integer}
              */
             days: 7 | 14 | 30;
+            goal?: string;
+            point_ids?: number[];
+            /** @description 可选的每日时间预算，省略时兼容旧计划 */
+            daily_minutes?: number;
         };
         AIPlanItem: {
             title: string;
@@ -1455,6 +1459,22 @@ export interface components {
             done: boolean;
             /** Format: int64 */
             learning_log_id?: number;
+            /** Format: int64 */
+            point_id?: number;
+            /** @enum {string} */
+            action?: "read" | "explain" | "practice" | "review";
+        };
+        AIPlanSettings: {
+            goal: string;
+            days: number;
+            /** @description 0 表示旧调用未指定预算 */
+            daily_minutes: number;
+            points: {
+                /** Format: int64 */
+                id: number;
+                name: string;
+                summary?: string;
+            }[];
         };
         AIArtifact: {
             /** Format: int64 */
@@ -1467,6 +1487,7 @@ export interface components {
             prompt_focus: string;
             content_markdown: string;
             plan_items: components["schemas"]["AIPlanItem"][];
+            plan_settings?: components["schemas"]["AIPlanSettings"];
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */

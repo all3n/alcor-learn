@@ -86,7 +86,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 	contentService := content.NewService(contentRepo, tx, sources, cfg.Content.SyncTimeout, cfg.Content.Lease)
 	contentRunner := content.NewRunner(contentRepo, contentService, cfg.Content.ScanInterval, cfg.Content.Concurrency, func(message string, values ...any) { logger.Error(message, values...) })
 	pluginUpdater := plugins.NewUpdater(pluginService, cfg.Plugins.UpdateInterval, func(message string, values ...any) { logger.Warn(message, values...) })
-	aiService := ai.NewService(ai.NewRepository(db), tx, cfg, ai.ContextBuilder{Users: users, Dashboard: dash, Languages: lang, Knowledge: know, Mastery: mast}, ai.LearningWriter{Learning: learn}, ai.Client{})
+	aiService := ai.NewService(ai.NewRepository(db), tx, cfg, ai.ContextBuilder{Users: users, Dashboard: dash, Languages: lang, Knowledge: know, Mastery: mast}, ai.LearningWriter{Learning: learn, Knowledge: know}, ai.Client{}, ai.KnowledgePlans{Knowledge: know})
 	studyService := study.NewService(study.NewRepository(db), tx, cfg, study.ContextBuilder{Knowledge: know, Users: users}, know, learn, ai.Client{})
 
 	a := &App{

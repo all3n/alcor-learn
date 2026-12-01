@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/all3n/alcor-learn/server/internal/config"
 	"github.com/all3n/alcor-learn/server/internal/modules/ai"
+	"github.com/all3n/alcor-learn/server/internal/modules/knowledge"
 	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,74 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestTargetedAIPlanAPI(t *testing.T) {
+	calls := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		calls++
+		var body struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		require.NoError(t, json.NewDecoder(request.Body).Decode(&body))
+		require.Contains(t, body.Messages[1].Content, "掌握分数")
+		require.Contains(t, body.Messages[1].Content, "等分摘要")
+		require.NotContains(t, body.Messages[1].Content, "secret-image")
+		var payload struct {
+			Request ai.GenerateInput `json:"request"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(body.Messages[1].Content), &payload))
+		items := []ai.PlanItem{}
+		for day := 1; day <= 7; day++ {
+			items = append(items, ai.PlanItem{Title: "学习分数", Day: day, DurationMinutes: 20, PointID: payload.Request.PointIDs[0], Action: "practice"})
+		}
+		if payload.Request.Focus == "over-budget" {
+			items[0].DurationMinutes++
+		}
+		content, _ := json.Marshal(map[string]any{"title": "分数计划", "content_markdown": "先理解后练习", "plan_items": items})
+		_ = json.NewEncoder(writer).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": string(content)}}}})
+	}))
+	defer upstream.Close()
+	h := newConfiguredHarness(t, func(cfg *config.Config) {
+		cfg.Providers = map[string]config.LLMProviderConfig{"fixture": {BaseURL: upstream.URL, Models: []string{"model"}}}
+		cfg.LLMDefault = "fixture/model"
+	})
+	admin := h.login("admin", "admin-pass-123")
+	domain := decode[knowledge.DomainDTO](t, h.do("POST", "/knowledge/custom/domains", admin, map[string]any{"name": "计划领域"}))
+	point := decode[knowledge.PointDTO](t, h.do("POST", "/knowledge/custom/points", admin, map[string]any{"domain_id": domain.ID, "name": "分数", "summary": "等分摘要", "images": []map[string]string{{"url": "https://example.test/secret-image", "alt": "示意图"}}}))
+	input := map[string]any{"kind": "study_plan", "goal": "掌握分数", "days": 7, "daily_minutes": 20, "point_ids": []uint64{point.ID}}
+	response := h.do("POST", "/ai/generate", admin, input)
+	require.Equal(t, 201, response.Status, response.Error)
+	plan := decode[ai.Artifact](t, response)
+	path := "/ai/artifacts/" + strconv.FormatUint(plan.ID, 10)
+	var dto struct {
+		Settings ai.PlanSettings `json:"plan_settings"`
+		Items    []ai.PlanItem   `json:"plan_items"`
+	}
+	require.NoError(t, json.Unmarshal(h.do("GET", path, admin, nil).Data, &dto))
+	require.Equal(t, "掌握分数", dto.Settings.Goal)
+	require.Equal(t, 20, dto.Settings.DailyMinutes)
+	require.Equal(t, point.ID, dto.Items[0].PointID)
+	for range 2 {
+		require.Equal(t, 200, h.do("PUT", path+"/plan-items", admin, map[string]any{"index": 0, "done": true, "record_learning": true}).Status)
+	}
+	logs := h.do("GET", "/learning/logs", admin, nil)
+	require.Equal(t, 200, logs.Status, logs.Error)
+	require.Contains(t, string(logs.Data), `"point_ids":[`+strconv.FormatUint(point.ID, 10)+`]`)
+	input["focus"] = "over-budget"
+	require.Equal(t, 500, h.do("POST", "/ai/generate", admin, input).Status)
+	require.Equal(t, 201, h.do("POST", "/auth/register", "", map[string]string{"username": "plan-outsider", "password": "viewer-pass-123"}).Status)
+	outsider := h.login("plan-outsider", "viewer-pass-123")
+	require.Equal(t, 404, h.do("POST", "/ai/generate", outsider, input).Status)
+	require.Equal(t, 2, calls, "inaccessible target must not be sent to the model")
+	require.NoError(t, h.db.Table("knowledge_domains").Where("id = ?", domain.ID).Update("owner_user_id", uint64(99999)).Error)
+	require.Equal(t, 200, h.do("GET", path, admin, nil).Status)
+	require.Equal(t, 200, h.do("PUT", path+"/plan-items", admin, map[string]any{"index": 1, "done": true, "record_learning": true}).Status)
+	var links int64
+	require.NoError(t, h.db.Table("learning_log_points").Count(&links).Error)
+	require.EqualValues(t, 1, links)
+}
 
 func TestAIFamilyPerspectiveAndPlanActions(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

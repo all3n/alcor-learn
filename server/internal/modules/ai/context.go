@@ -2,12 +2,14 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"github.com/all3n/alcor-learn/server/internal/modules/dashboard"
 	"github.com/all3n/alcor-learn/server/internal/modules/knowledge"
 	"github.com/all3n/alcor-learn/server/internal/modules/language"
 	"github.com/all3n/alcor-learn/server/internal/modules/learning"
 	"github.com/all3n/alcor-learn/server/internal/modules/mastery"
 	"github.com/all3n/alcor-learn/server/internal/modules/user"
+	"github.com/all3n/alcor-learn/server/internal/pkg/errs"
 	"sort"
 )
 
@@ -112,9 +114,65 @@ func (b ContextBuilder) Preview(ctx context.Context, userID uint64) (any, error)
 	return snapshot, nil
 }
 
-type LearningWriter struct{ Learning learning.Service }
+type LearningWriter struct {
+	Learning  learning.Service
+	Knowledge knowledge.Service
+}
 
 func (writer LearningWriter) CreatePlanLog(ctx context.Context, userID uint64, item PlanItem) (uint64, error) {
-	log, err := writer.Learning.Create(ctx, userID, learning.LogInput{Title: item.Title, Type: "practice", DurationMinutes: item.DurationMinutes, Content: "AI 学习计划任务"})
+	ids := []uint64{}
+	if item.PointID != 0 {
+		if writer.Knowledge == nil {
+			return 0, errs.ErrInternal
+		}
+		_, err := knowledge.VisiblePoint(ctx, writer.Knowledge, userID, item.PointID)
+		if err != nil && !errors.Is(err, errs.ErrNotFound) {
+			return 0, err
+		}
+		if err == nil {
+			ids = append(ids, item.PointID)
+		}
+	}
+	logType := "practice"
+	if item.Action == "read" || item.Action == "explain" {
+		logType = "reading"
+	}
+	log, err := writer.Learning.Create(ctx, userID, learning.LogInput{Title: item.Title, Type: logType, DurationMinutes: item.DurationMinutes, Content: "AI 学习计划任务", PointIDs: ids})
 	return log.ID, err
+}
+
+type KnowledgePlans struct{ Knowledge knowledge.Service }
+
+func (reader KnowledgePlans) ReadPlan(ctx context.Context, userID uint64, ids []uint64) (PlanContext, error) {
+	result := PlanContext{Targets: []PlanPoint{}, Prerequisites: []PlanPoint{}}
+	seen := map[uint64]bool{}
+	for _, id := range ids {
+		point, err := knowledge.VisiblePoint(ctx, reader.Knowledge, userID, id)
+		if err != nil {
+			return result, err
+		}
+		result.Targets = append(result.Targets, PlanPoint{ID: point.ID, Name: point.Name, Summary: point.Summary})
+		seen[id] = true
+	}
+	for _, id := range ids {
+		relations, err := reader.Knowledge.ListRelations(ctx, knowledge.RelationQuery{PointID: id, Type: knowledge.RelationPrerequisite})
+		if err != nil {
+			return result, err
+		}
+		for _, relation := range relations {
+			if relation.TargetID != id || seen[relation.SourceID] || len(result.Prerequisites) >= 12 {
+				continue
+			}
+			point, err := knowledge.VisiblePoint(ctx, reader.Knowledge, userID, relation.SourceID)
+			if errors.Is(err, errs.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return result, err
+			}
+			result.Prerequisites = append(result.Prerequisites, PlanPoint{ID: point.ID, Name: point.Name, Summary: point.Summary})
+			seen[point.ID] = true
+		}
+	}
+	return result, nil
 }

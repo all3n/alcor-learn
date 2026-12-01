@@ -28,10 +28,15 @@ type Service struct {
 	generator Generator
 	slots     chan struct{}
 	mutation  sync.Mutex
+	plans     PlanReader
 }
 
-func NewService(repo *Repository, tx database.Transactor, cfg *config.Config, reader ContextReader, logs LogWriter, generator Generator) *Service {
-	return &Service{repo: repo, tx: tx, cfg: cfg, reader: reader, logs: logs, generator: generator, slots: make(chan struct{}, 4)}
+func NewService(repo *Repository, tx database.Transactor, cfg *config.Config, reader ContextReader, logs LogWriter, generator Generator, plans ...PlanReader) *Service {
+	service := &Service{repo: repo, tx: tx, cfg: cfg, reader: reader, logs: logs, generator: generator, slots: make(chan struct{}, 4)}
+	if len(plans) > 0 {
+		service.plans = plans[0]
+	}
+	return service
 }
 func (s *Service) Models() any {
 	return struct {
@@ -55,6 +60,9 @@ func (s *Service) Generate(ctx context.Context, userID uint64, input GenerateInp
 	}
 	if input.Days != 7 && input.Days != 14 && input.Days != 30 {
 		return nil, errs.ErrBadRequest
+	}
+	if err := normalizePlan(&input); err != nil {
+		return nil, err
 	}
 	if input.Model == "" {
 		input.Model = s.cfg.DefaultModelID()
@@ -86,6 +94,20 @@ func (s *Service) Generate(ctx context.Context, userID uint64, input GenerateInp
 	if err != nil {
 		return nil, err
 	}
+	points := PlanContext{Targets: []PlanPoint{}, Prerequisites: []PlanPoint{}}
+	if len(input.PointIDs) > 0 {
+		if s.plans == nil {
+			return nil, errs.ErrBadRequest
+		}
+		points, err = s.plans.ReadPlan(ctx, userID, input.PointIDs)
+		if err != nil {
+			return nil, err
+		}
+		snapshot = struct {
+			Learner   any         `json:"learner"`
+			Knowledge PlanContext `json:"knowledge"`
+		}{snapshot, points}
+	}
 	output, err := s.generator.Generate(ctx, s.cfg.Providers[selected.Provider], selected.Model, snapshot, input)
 	if err != nil {
 		return nil, err
@@ -108,18 +130,8 @@ func (s *Service) Generate(ctx context.Context, userID uint64, input GenerateInp
 		generated.Items = []PlanItem{}
 	}
 	if input.Kind == "study_plan" {
-		days := map[int]bool{}
-		for index := range generated.Items {
-			item := &generated.Items[index]
-			if strings.TrimSpace(item.Title) == "" || utf8.RuneCountInString(item.Title) > 128 || item.Day < 1 || item.Day > input.Days || item.DurationMinutes < 1 || item.DurationMinutes > 480 {
-				return nil, errs.ErrInternal.WithMessage("模型计划任务无效，请重试")
-			}
-			item.Done = false
-			item.LearningLogID = 0
-			days[item.Day] = true
-		}
-		if len(days) != input.Days {
-			return nil, errs.ErrInternal.WithMessage("模型计划未覆盖全部天数，请重试")
+		if err := validatePlan(generated.Items, input, points); err != nil {
+			return nil, err
 		}
 	} else {
 		generated.Items = []PlanItem{}
@@ -127,6 +139,10 @@ func (s *Service) Generate(ctx context.Context, userID uint64, input GenerateInp
 	snapshotJSON, _ := json.Marshal(snapshot)
 	itemsJSON, _ := json.Marshal(generated.Items)
 	artifact := &Artifact{UserID: userID, Kind: input.Kind, Title: generated.Title, Provider: selected.Provider, Model: selected.Model, ModelFullName: selected.ID, PromptFocus: input.Focus, ProfileSnapshotJSON: string(snapshotJSON), ContentMarkdown: generated.Content, PlanItemsJSON: string(itemsJSON)}
+	if input.Kind == "study_plan" {
+		settings, _ := json.Marshal(PlanSettings{Goal: input.Goal, Days: input.Days, DailyMinutes: input.DailyMinutes, Points: points.Targets})
+		artifact.PlanSettingsJSON = string(settings)
+	}
 	if err = s.repo.Save(ctx, artifact); err != nil {
 		return nil, err
 	}
@@ -152,7 +168,7 @@ func (s *Service) UpdateItem(ctx context.Context, userID, id uint64, index int, 
 	var artifact *Artifact
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
-		artifact, err = s.repo.Get(ctx, userID, id)
+		artifact, err = s.repo.GetForUpdate(ctx, userID, id)
 		if err != nil {
 			return err
 		}

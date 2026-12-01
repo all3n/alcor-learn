@@ -7,6 +7,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/pkg/errs"
 	"github.com/all3n/alcor-learn/server/internal/pkg/httpx"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Repository struct{ db *gorm.DB }
@@ -16,8 +17,18 @@ func (r *Repository) Save(ctx context.Context, artifact *Artifact) error {
 	return database.Conn(ctx, r.db).Save(artifact).Error
 }
 func (r *Repository) Get(ctx context.Context, userID, id uint64) (*Artifact, error) {
+	return r.get(ctx, userID, id, false)
+}
+func (r *Repository) GetForUpdate(ctx context.Context, userID, id uint64) (*Artifact, error) {
+	return r.get(ctx, userID, id, true)
+}
+func (r *Repository) get(ctx context.Context, userID, id uint64, lock bool) (*Artifact, error) {
 	var artifact Artifact
-	err := database.Conn(ctx, r.db).Where("user_id = ? AND id = ?", userID, id).First(&artifact).Error
+	query := database.Conn(ctx, r.db)
+	if lock {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	err := query.Where("user_id = ? AND id = ?", userID, id).First(&artifact).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, errs.ErrNotFound
 	}

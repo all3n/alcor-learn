@@ -44,6 +44,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | AI 导师、个人诊断报告与智能学习计划 | verified | [0007-ai-learning-copilot](tasks/0007-ai-learning-copilot/README.md) |
 | AI 工作台可读性与状态同步优化 | verified | [0008-ai-workspace-usability](tasks/0008-ai-workspace-usability/README.md) |
 | 知识学习工作台、分层图谱与 AI 巩固练习 | verified | [0009-knowledge-learning-studio](tasks/0009-knowledge-learning-studio/README.md) |
+| AI 定向学习计划 | in_progress | [0010-targeted-ai-study-plans](tasks/0010-targeted-ai-study-plans/README.md) |
 
 ## 新任务流程
 
