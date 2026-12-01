@@ -4,6 +4,94 @@
  */
 
 export interface paths {
+    "/study/practices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studyPractices"];
+        put?: never;
+        post: operations["createStudyPractice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/practices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get: operations["studyPractice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/practices/{id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get: operations["studyAttempts"];
+        put?: never;
+        post: operations["submitStudyPractice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/attempts/{id}/self-assessment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["selfAssessStudyAttempt"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/attempts/{id}/learning-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordStudyAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/study/lessons": {
         parameters: {
             query?: never;
@@ -1891,6 +1979,52 @@ export interface components {
                 label: string;
             }[];
         } | null;
+        StudyPracticeInput: {
+            point_id: number;
+            model?: string;
+            /** @enum {string} */
+            difficulty: "basic" | "advanced";
+            /** @enum {integer} */
+            count: 3 | 5 | 10;
+        };
+        StudyQuestion: {
+            id: string;
+            /** @enum {string} */
+            type: "single" | "boolean" | "short";
+            prompt: string;
+            options: string[];
+        };
+        StudyPractice: {
+            id: number;
+            point_id: number;
+            title: string;
+            difficulty: string;
+            model: string;
+            questions: components["schemas"]["StudyQuestion"][];
+            /** Format: date-time */
+            created_at: string;
+        };
+        StudyQuestionResult: components["schemas"]["StudyQuestion"] & {
+            answer: string;
+            explanation: string;
+            response: string;
+            correct: boolean | null;
+            /** @enum {string} */
+            self_assessment: "" | "understood" | "review";
+        };
+        StudyAttempt: {
+            id: number;
+            practice_id: number;
+            correct: number;
+            objective_count: number;
+            learning_log_id: number;
+            answers: {
+                [key: string]: string;
+            };
+            results: components["schemas"]["StudyQuestionResult"][];
+            /** Format: date-time */
+            created_at: string;
+        };
         StudyLessonInput: {
             point_id: number;
             /** @enum {string} */
@@ -2183,6 +2317,28 @@ export interface components {
         };
     };
     responses: {
+        /** @description Generated practice without answers or explanations */
+        StudyPractice: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: components["schemas"]["StudyPractice"];
+                };
+            };
+        };
+        /** @description Saved attempt with server evaluated objective results and self-assessed short answers */
+        StudyAttempt: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: components["schemas"]["StudyAttempt"];
+                };
+            };
+        };
         /** @description Saved AI explanation */
         StudyLesson: {
             headers: {
@@ -2314,6 +2470,168 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    studyPractices: {
+        parameters: {
+            query?: {
+                point_id?: number;
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved personal practices without answer keys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PageMeta"] & {
+                            items: components["schemas"]["StudyPractice"][];
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createStudyPractice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyPracticeInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["StudyPractice"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    studyPractice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StudyPractice"];
+            404: components["responses"]["Error"];
+        };
+    };
+    studyAttempts: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Submitted attempts with answers and explanations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PageMeta"] & {
+                            items: components["schemas"]["StudyAttempt"][];
+                        };
+                    };
+                };
+            };
+        };
+    };
+    submitStudyPractice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    idempotency_key: string;
+                    answers: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["StudyAttempt"];
+            400: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    selfAssessStudyAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    assessments: {
+                        [key: string]: "understood" | "review";
+                    };
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["StudyAttempt"];
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    recordStudyAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    duration_minutes: number;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["StudyAttempt"];
+            404: components["responses"]["Error"];
+        };
+    };
     studyLessons: {
         parameters: {
             query?: {

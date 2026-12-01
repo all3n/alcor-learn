@@ -77,3 +77,29 @@ type Attempt struct {
 }
 
 func (Attempt) TableName() string { return "study_attempts" }
+
+type PracticeInput struct {
+	PointID    uint64 `json:"point_id" binding:"required,min=1"`
+	Model      string `json:"model" binding:"max=192"`
+	Difficulty string `json:"difficulty" binding:"required,oneof=basic advanced"`
+	Count      int    `json:"count" binding:"required,oneof=3 5 10"`
+}
+type PracticeDTO struct {
+	Practice
+	Questions []Question `json:"questions"`
+}
+type SubmitInput struct {
+	IdempotencyKey string            `json:"idempotency_key" binding:"required,min=8,max=64"`
+	Answers        map[string]string `json:"answers" binding:"required"`
+}
+type QuestionResult struct {
+	Question
+	Response       string `json:"response"`
+	Correct        *bool  `json:"correct"`
+	SelfAssessment string `json:"self_assessment"`
+}
+type AttemptDTO struct {
+	Attempt
+	Answers map[string]string `json:"answers"`
+	Results []QuestionResult  `json:"results"`
+}

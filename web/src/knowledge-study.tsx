@@ -1,12 +1,17 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Card, Empty, Input, Pagination, Select, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, Empty, Input, Pagination, Select, Space, Spin, Tabs, Tag, Typography } from 'antd'
 import { api, type Schema } from './api/client'
 import { useAuth } from './auth'
 import { AIReport } from './ai-report'
 import { KnowledgeDiagram } from './knowledge-visual'
+import { KnowledgePractice } from './knowledge-practice'
 
 export function KnowledgeStudy({ pointId }: { pointId: number }) {
+  return <Tabs className="knowledge-study-tabs" items={[{ key: 'explain', label: 'AI 理解与图解', children: <KnowledgeExplanation pointId={pointId} /> }, { key: 'practice', label: '练习与巩固', children: <KnowledgePractice pointId={pointId} /> }]} />
+}
+
+function KnowledgeExplanation({ pointId }: { pointId: number }) {
   const { activeUser, canWrite } = useAuth()
   const { message } = App.useApp()
   const cache = useQueryClient()

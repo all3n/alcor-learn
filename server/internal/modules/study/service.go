@@ -139,6 +139,9 @@ func validDiagram(diagram *Diagram) bool {
 func lessonDTO(lesson Lesson) *LessonDTO {
 	var diagram *Diagram
 	_ = json.Unmarshal([]byte(lesson.DiagramJSON), &diagram)
+	if diagram != nil && diagram.Edges == nil {
+		diagram.Edges = []DiagramEdge{}
+	}
 	return &LessonDTO{Lesson: lesson, Diagram: diagram}
 }
 func (svc *Service) GetLesson(ctx context.Context, userID, id uint64) (*LessonDTO, error) {

@@ -31,6 +31,115 @@ tags:
   - { name: system, description: 系统 }
 
 paths:
+  /study/practices:
+    get:
+      operationId: studyPractices
+      parameters:
+        - { name: point_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: Saved personal practices without answer keys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/PageMeta' }
+                      - { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/StudyPractice' } } } }
+    post:
+      operationId: createStudyPractice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StudyPracticeInput' }
+      responses:
+        '201': { $ref: '#/components/responses/StudyPractice' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /study/practices/{id}:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    get:
+      operationId: studyPractice
+      responses:
+        '200': { $ref: '#/components/responses/StudyPractice' }
+        '404': { $ref: '#/components/responses/Error' }
+  /study/practices/{id}/attempts:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    get:
+      operationId: studyAttempts
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: Submitted attempts with answers and explanations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/PageMeta' }
+                      - { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/StudyAttempt' } } } }
+    post:
+      operationId: submitStudyPractice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idempotency_key, answers]
+              properties:
+                idempotency_key: { type: string, minLength: 8, maxLength: 64 }
+                answers: { type: object, maxProperties: 10, additionalProperties: { type: string, maxLength: 8192 } }
+      responses:
+        '201': { $ref: '#/components/responses/StudyAttempt' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /study/attempts/{id}/self-assessment:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    put:
+      operationId: selfAssessStudyAttempt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assessments]
+              properties:
+                assessments: { type: object, minProperties: 1, maxProperties: 10, additionalProperties: { type: string, enum: [understood, review] } }
+      responses:
+        '200': { $ref: '#/components/responses/StudyAttempt' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /study/attempts/{id}/learning-log:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      operationId: recordStudyAttempt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [duration_minutes]
+              properties:
+                duration_minutes: { type: integer, minimum: 1, maximum: 480 }
+      responses:
+        '200': { $ref: '#/components/responses/StudyAttempt' }
+        '404': { $ref: '#/components/responses/Error' }
   /study/lessons:
     get:
       operationId: studyLessons
@@ -971,6 +1080,16 @@ components:
     PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 20 } }
 
   responses:
+    StudyPractice:
+      description: Generated practice without answers or explanations
+      content:
+        application/json:
+          schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/StudyPractice' } } }
+    StudyAttempt:
+      description: Saved attempt with server evaluated objective results and self-assessed short answers
+      content:
+        application/json:
+          schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/StudyAttempt' } } }
     StudyLesson:
       description: Saved AI explanation
       content:
@@ -1586,6 +1705,56 @@ components:
               source: { type: string }
               target: { type: string }
               label: { type: string, maxLength: 64 }
+    StudyPracticeInput:
+      type: object
+      required: [point_id, difficulty, count]
+      properties:
+        point_id: { type: integer, minimum: 1 }
+        model: { type: string, maxLength: 192 }
+        difficulty: { type: string, enum: [basic, advanced] }
+        count: { type: integer, enum: [3, 5, 10] }
+    StudyQuestion:
+      type: object
+      required: [id, type, prompt, options]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [single, boolean, short] }
+        prompt: { type: string }
+        options: { type: array, items: { type: string } }
+    StudyPractice:
+      type: object
+      required: [id, point_id, title, difficulty, model, questions, created_at]
+      properties:
+        id: { type: integer }
+        point_id: { type: integer }
+        title: { type: string }
+        difficulty: { type: string }
+        model: { type: string }
+        questions: { type: array, items: { $ref: '#/components/schemas/StudyQuestion' } }
+        created_at: { type: string, format: date-time }
+    StudyQuestionResult:
+      allOf:
+        - { $ref: '#/components/schemas/StudyQuestion' }
+        - type: object
+          required: [answer, explanation, response, correct, self_assessment]
+          properties:
+            answer: { type: string }
+            explanation: { type: string }
+            response: { type: string }
+            correct: { type: boolean, nullable: true }
+            self_assessment: { type: string, enum: ['', understood, review] }
+    StudyAttempt:
+      type: object
+      required: [id, practice_id, correct, objective_count, learning_log_id, answers, results, created_at]
+      properties:
+        id: { type: integer }
+        practice_id: { type: integer }
+        correct: { type: integer }
+        objective_count: { type: integer }
+        learning_log_id: { type: integer }
+        answers: { type: object, additionalProperties: { type: string } }
+        results: { type: array, items: { $ref: '#/components/schemas/StudyQuestionResult' } }
+        created_at: { type: string, format: date-time }
     StudyLessonInput:
       type: object
       required: [point_id, mode]

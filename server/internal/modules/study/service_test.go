@@ -87,3 +87,14 @@ func TestLessonGenerationHistoryAndInvalidOutput(t *testing.T) {
 	_, err = svc.CreateLesson(ctx, 7, LessonInput{PointID: 1, Mode: "plain"})
 	require.ErrorIs(t, err, errs.ErrBadRequest)
 }
+
+func TestDiagramWithNoEdgesHasArrayContract(t *testing.T) {
+	svc, generator := testService(t)
+	generator.output = `{"title":"单概念","content_markdown":"概念解释","diagram":{"title":"概念","nodes":[{"id":"a","label":"知识点"}]}}`
+	lesson, err := svc.CreateLesson(context.Background(), 7, LessonInput{PointID: 1, Mode: "plain"})
+	require.NoError(t, err)
+	require.NotNil(t, lesson.Diagram.Edges)
+	encoded, err := json.Marshal(lesson)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"edges":[]`)
+}
