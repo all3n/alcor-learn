@@ -47,7 +47,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | AI 定向学习计划 | verified | [0010-targeted-ai-study-plans](tasks/0010-targeted-ai-study-plans/README.md) |
 | 多语言、多渠道发音 | verified | [0011-multilingual-pronunciation](tasks/0011-multilingual-pronunciation/README.md) |
 | 语言学习单词本、开源词库直导与自定义标签体系 | verified | [0012-vocabulary-books-and-tags](tasks/0012-vocabulary-books-and-tags/README.md) |
-| 本地 data/vendor 外部开源词库浅克隆管理与离线直连浏览导入 | in_progress | [0013-local-vendor-datasets](tasks/0013-local-vendor-datasets/README.md) |
+| 本地 data/vendor 外部开源词库浅克隆管理与离线直连浏览导入 | verified | [0013-local-vendor-datasets](tasks/0013-local-vendor-datasets/README.md) |
 
 ## 新任务流程
 

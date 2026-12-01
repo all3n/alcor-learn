@@ -43,6 +43,10 @@ make build VERSION=v0.1.0
 - **俄语开源词典导入（[`Badestrand/russian-dictionary`](https://github.com/Badestrand/russian-dictionary)）**：原生解析 OpenRussian `nouns.csv`、`verbs.csv`、`adjectives.csv`、`others.csv`（TSV/CSV，CC BY-SA 4.0），自动将 `'` 撇号重音转换为标准俄语重音符号（如 `челове́к`、`говори́ть`），提取阴阳性/动物性、完成体/未完成体并在闪卡背面生成单复数变格、体配对与人称变位提示；支持按词频设置 `offset` 与 `limit`（如 Top 500 / 1000 / 2000）分批导入。
 - **自定义单词本与多标签**：全语种支持新建/编辑/删除自定义单词本（设置书脊主题色、每轮目标词数、词书标签），支持为词条绑定最多 12 个自定义标签、按“词本 + 标签 + 状态 + 待复习”组合筛选，以及词表多选批量加入单词本 / 批量增删标签。
 - **沉浸式闪卡背词**：支持围绕任一单词本、自定义标签或全词库开启背词（`今日待复习 + 新词` / `仅待复习` / `仅生词` / `全量巩固`），联动多渠道单词与例句发音；支持 `Space` 翻面与 `1 忘记（本轮队尾重现巩固一次）/ 2 模糊 / 3 认识 / 4 标熟斩词` 快捷键。家庭协同成员可导入与打卡，陪伴只读成员可浏览词书进度并使用本地只读自测预览闪卡。
+- **本地 `data/vendor/` 外部词库浅克隆（离线毫秒直导）**：
+  - 执行 `make vendor-datasets`（即 `scripts/sync-vendor-datasets.sh`）可将 `lilinji/English` 与 `Badestrand/russian-dictionary` 通过 `git clone --depth=1 --single-branch` 浅克隆到 `data/vendor/<owner>/<repo>`（`data/` 已加入 `.gitignore`，不进入版本管理）。
+  - 可通过配置 `datasets.vendor_dir`（或环境变量 `ALCOR_DATASETS_VENDOR_DIR`）指定词库目录，默认 `data/vendor`（在 `server/` 子目录运行 `make dev-server` 时自动识别 `../data/vendor`）。
+  - 本地克隆就绪后，前端“词书库与开源词表导入中心”可直接按分类筛选、搜索 960+ 本本地词书一键导入；即使通过 GitHub 链接导入，后端也会优先从本地 `data/vendor` 零公网流量读取。
 
 ## 多语言发音
 
@@ -172,6 +176,7 @@ make deploy
 - 用户档案、家庭子账号与自定义领域视角任务：`specs/tasks/0005-user-profiles-and-family-accounts/README.md`
 - 多语种学习与语言能力衡量指标任务：`specs/tasks/0006-language-learning-metrics/README.md`
 - 语言学习单词本、开源词库直导与自定义标签任务：`specs/tasks/0012-vocabulary-books-and-tags/README.md`
+- 本地 `data/vendor` 外部词库浅克隆管理与离线直导：`specs/tasks/0013-local-vendor-datasets/README.md`
 - HTTP 契约：`api/openapi.yaml`
 
 接口变更顺序为：更新规格和 OpenAPI -> 生成前端类型 -> 更新实现与测试。
