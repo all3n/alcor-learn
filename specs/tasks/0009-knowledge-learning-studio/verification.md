@@ -1,0 +1,25 @@
+# 验证记录
+
+## 探索证据
+
+- `web/src/pages.tsx` 的 GraphPage 使用 force 图并全量映射节点，无节点点击详情或展开状态。
+- `server/internal/modules/knowledge/model.go` 有 parent_id、summary、content 及三种业务关系；graph.go 生成 contains 边，并按可见领域过滤。
+- `server/internal/modules/knowledge/handler.go` 已有详情、关系和自定义知识维护接口。
+- `server/internal/modules/ai/model.go` 的 GenerateInput 仅四类报告；现有 Artifact 没有练习或知识点专属内容模型。
+- `web/src/ai-report.tsx` 已可安全显示 Markdown；外部图片默认仅显示 alt。
+
+## 实施后验证清单
+
+- 图谱转换测试：展开/收起、祖先路径、搜索定位、跨领域、断链、环及节点上限。
+- 新增 study 服务及 API 测试：知识可见性、家庭只读、跨用户访问、模型配置/输出异常、超时、生成历史隔离。
+- 练习测试：答案键隐藏、客观题评分、简答不误计自动分、错题集、多次作答、提交与记账幂等。
+- 图文组件测试：禁止原始 HTML/SVG 执行、协议限制、图片按需加载、替代文字和图注。
+- 新迁移在隔离数据库 up/down/up；已有数据库升级及原四类 AI 报告回归。
+- `make test`、`make build VERSION=test-knowledge-studio`。
+- 浏览器可用时：桌面与窄屏、键盘/触屏、层级与关系切换、详情导航、完整学习闭环、加载与错误状态。
+
+## 阶段 1 结果
+
+- `pnpm -C web test:knowledge`：3 项通过，覆盖逐级展开/收起、搜索路径、断链、循环、跨领域父关系与节点数量限制。
+- `pnpm -C web build`：通过，包含 OpenAPI 生成、TypeScript 检查和 Vite 生产构建；原有大分块提示仍存在。
+- 尚未完成浏览器交互与窄屏视觉验收；阶段 2、3、4 的验证待执行。

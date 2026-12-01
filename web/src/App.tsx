@@ -11,7 +11,7 @@ import { useAuth } from './auth'
 const pages = () => import('./pages')
 const LoginPage = lazy(() => pages().then((module) => ({ default: module.LoginPage })))
 const DashboardPage = lazy(() => pages().then((module) => ({ default: module.DashboardPage })))
-const GraphPage = lazy(() => pages().then((module) => ({ default: module.GraphPage })))
+const GraphPage = lazy(() => import('./knowledge'))
 const LearningPage = lazy(() => pages().then((module) => ({ default: module.LearningPage })))
 const MasteryPage = lazy(() => pages().then((module) => ({ default: module.MasteryPage })))
 const AdminOverviewPage = lazy(() => pages().then((module) => ({ default: module.AdminOverviewPage })))

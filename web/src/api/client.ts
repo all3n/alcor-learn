@@ -177,6 +177,7 @@ export const api = {
   deleteLanguageGrammar: (id: number) =>
     request<void>(`/language/grammar/${id}`, { method: 'DELETE' }),
   points: (query: Record<string, unknown> = {}) => request<Page<Point>>('/knowledge/points', { query }),
+  point: (id: number) => request<Point>(`/knowledge/points/${id}`),
   pointOptions: (domainId?: number) => request<PointOption[]>('/knowledge/points/options', { query: { domain_id: domainId } }),
   graph: (domainId?: number) => request<Graph>('/knowledge/graph', { query: { domain_id: domainId } }),
   logs: (query: Record<string, unknown> = {}) => request<Page<LearningLog>>('/learning/logs', { query }),

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App as AntApp, Button, Card, Checkbox, Col, DatePicker, Empty, Flex, Form, Input, InputNumber,
@@ -122,28 +122,6 @@ export function DashboardPage() {
         </Col>
       )}
     </Row>
-  </>
-}
-
-export function GraphPage() {
-  const { activeUser } = useAuth()
-  const [domainId, setDomainId] = useState<number>()
-  const domains = useQuery({ queryKey: ['domains', activeUser?.id], queryFn: api.domains })
-  const graph = useQuery({ queryKey: ['graph', activeUser?.id, domainId], queryFn: () => api.graph(domainId) })
-  const option = useMemo(() => ({
-    tooltip: { formatter: ({ data }: { data: { name?: string; mastery?: number | null } }) => data.name ? `${data.name}<br/>掌握度 ${data.mastery == null ? '未评估' : `${data.mastery.toFixed(0)}%`}` : '' },
-    legend: [{ data: graph.data?.categories.map((item) => item.name) || [], bottom: 8 }],
-    series: [{
-      type: 'graph', layout: 'force', roam: true, draggable: true, force: { repulsion: 280, edgeLength: [70, 150], gravity: 0.08 },
-      categories: graph.data?.categories.map((item) => ({ name: item.name, itemStyle: { color: item.color } })),
-      data: graph.data?.nodes.map((node) => ({ id: String(node.id), name: node.name, mastery: node.mastery, category: graph.data!.categories.findIndex((c) => c.id === node.domain_id), symbolSize: 24 + node.difficulty * 5, itemStyle: { opacity: node.mastery == null ? 0.58 : 1 }, label: { show: true, position: 'right' } })),
-      links: graph.data?.links.map((link) => ({ source: String(link.source), target: String(link.target), lineStyle: { type: link.type === 'related' ? 'dashed' : 'solid', curveness: 0.08 }, symbol: link.type === 'prerequisite' ? ['none', 'arrow'] : ['none', 'none'] })),
-      emphasis: { focus: 'adjacency', lineStyle: { width: 3 } },
-    }],
-  }), [graph.data])
-  return <>
-    <PageTitle title="知识图谱" description="拖动、缩放并检查知识之间的层级、前置与延伸关系。" action={<Select allowClear placeholder="全部领域" value={domainId} onChange={setDomainId} options={domains.data?.map((d) => ({ value: d.id, label: d.name }))} style={{ width: 180 }} />} />
-    <section className="graph-surface">{graph.data?.nodes.length ? <ReactECharts option={option} className="graph-chart" showLoading={graph.isLoading} /> : <Empty description="当前领域还没有知识点" />}</section>
   </>
 }
 
