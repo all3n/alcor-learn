@@ -27,6 +27,35 @@ func TestTags(t *testing.T) {
 	assert.Equal(t, []string{}, knowledge.SplitTags(""))
 }
 
+func TestImageValidationAndRoundTrip(t *testing.T) {
+	image := knowledge.PointImage{URL: "https://example.test/diagram.png", Alt: "理解概念", Caption: "图注", Source: "作者"}
+	require.True(t, knowledge.ValidImages([]knowledge.PointImage{image}))
+	for _, url := range []string{"javascript:alert(1)", "http://example.test/image.png", "//example.test/image.png", "https://user:pass@example.test/image.png"} {
+		invalid := image
+		invalid.URL = url
+		require.False(t, knowledge.ValidImages([]knowledge.PointImage{invalid}))
+	}
+	require.Empty(t, knowledge.ToPointDTO(knowledge.Point{}).Images)
+	db, err := database.Open(config.DatabaseConfig{Driver: "sqlite", DSN: ":memory:", LogLevel: "silent"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close(db) })
+	require.NoError(t, migration.New(db).Up())
+	svc := knowledge.NewService(knowledge.NewRepository(db), database.NewTransactor(db))
+	domain, err := svc.CreateDomain(context.Background(), knowledge.DomainInput{Name: "图文知识", Color: "#123456"})
+	require.NoError(t, err)
+	images := []knowledge.PointImage{image}
+	point, err := svc.CreatePoint(context.Background(), 1, knowledge.PointInput{DomainID: domain.ID, Name: "概念", Images: &images})
+	require.NoError(t, err)
+	require.Equal(t, images, knowledge.ToPointDTO(*point).Images)
+	point, err = svc.UpdatePoint(context.Background(), point.ID, knowledge.PointInput{DomainID: domain.ID, Name: "概念更新"})
+	require.NoError(t, err)
+	require.Equal(t, images, knowledge.ToPointDTO(*point).Images)
+	empty := []knowledge.PointImage{}
+	point, err = svc.UpdatePoint(context.Background(), point.ID, knowledge.PointInput{DomainID: domain.ID, Name: "概念更新", Images: &empty})
+	require.NoError(t, err)
+	require.Empty(t, knowledge.ToPointDTO(*point).Images)
+}
+
 func TestUserCustomDomainsAndTemplates(t *testing.T) {
 	db, err := database.Open(config.DatabaseConfig{Driver: "sqlite", DSN: ":memory:", LogLevel: "silent"})
 	require.NoError(t, err)
@@ -71,4 +100,3 @@ func TestUserCustomDomainsAndTemplates(t *testing.T) {
 	assert.Len(t, cg.Categories, 5)
 	assert.Len(t, cg.Nodes, 10, "1 public point + 9 child preset points")
 }
-

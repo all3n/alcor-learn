@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { api, ApiError, type Domain, type LinkedAccount, type Point, type ShareLink, type User } from './api/client'
+import { KnowledgeImagesEditor } from './knowledge-visual'
 import { useAuth } from './auth'
 
 const { Title, Paragraph, Text } = Typography
@@ -192,6 +193,7 @@ export function ProfileFamilyPage() {
     mutationFn: (values: Record<string, unknown>) => {
       const payload = {
         ...values,
+        parent_id: pointModal.editing?.parent_id,
         tags: typeof values.tags === 'string' ? values.tags.split(',').map((s) => s.trim()).filter(Boolean) : values.tags || [],
       }
       return pointModal.editing
@@ -384,9 +386,9 @@ export function ProfileFamilyPage() {
                         title: '操作',
                         width: 80,
                         render: (_, row) => canWrite && (row.created_by === activeUser?.id || customDomains.some((d) => d.id === row.domain_id)) ? (
-                          <Popconfirm title="删除该知识点？" onConfirm={() => deleteCustomPoint(row.id)}>
+                          <Space><Button type="link" size="small" onClick={() => { setPointModal({ open: true, editing: row }); pointForm.setFieldsValue({ ...row, tags: row.tags.join(',') }) }}>编辑</Button><Popconfirm title="删除该知识点？" onConfirm={() => deleteCustomPoint(row.id)}>
                             <Button danger type="text" size="small" icon={<DeleteOutlined />} />
-                          </Popconfirm>
+                          </Popconfirm></Space>
                         ) : '-',
                       },
                     ]}
@@ -655,6 +657,7 @@ export function ProfileFamilyPage() {
     {/* Custom Point Modal */}
     <Modal
       title={pointModal.editing ? '编辑知识点' : '新建科目知识点'}
+      afterClose={() => pointForm.resetFields()}
       open={pointModal.open}
       onCancel={() => setPointModal({ open: false })}
       onOk={() => pointForm.submit()}
@@ -670,6 +673,8 @@ export function ProfileFamilyPage() {
         <Form.Item name="summary" label="要点摘要">
           <Input.TextArea rows={2} />
         </Form.Item>
+        <Form.Item name="content" label="知识正文（Markdown）"><Input.TextArea rows={5} /></Form.Item>
+        <KnowledgeImagesEditor />
         <Row gutter={12}>
           <Col span={10}><Form.Item name="difficulty" label="难度 (1-5)"><InputNumber min={1} max={5} style={{ width: '100%' }} /></Form.Item></Col>
           <Col span={14}><Form.Item name="tags" label="标签（逗号分隔）"><Input placeholder="例如：英语,语法,必考" /></Form.Item></Col>

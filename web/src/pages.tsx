@@ -11,6 +11,7 @@ import ReactECharts from 'echarts-for-react'
 import dayjs from 'dayjs'
 import { api, ApiError, type Domain, type LearningLog, type Mastery, type Point, type Relation, type User } from './api/client'
 import { useAuth } from './auth'
+import { KnowledgeImageAdmin } from './knowledge-visual'
 
 const { Title, Text, Paragraph } = Typography
 const levelMeta = [
@@ -240,6 +241,7 @@ function KnowledgeTable({ data, kind, domains, onDelete }: { data: (Domain | Poi
     { title: '领域', dataIndex: 'name', render: (v, row) => <Space><span className="color-dot" style={{ background: row.color }} /> <strong>{v}</strong></Space> }, { title: '说明', dataIndex: 'description' }, { title: '知识点', dataIndex: 'point_count', width: 100 }, { title: '', width: 64, render: (_, row) => <Popconfirm title="删除该领域？" onConfirm={() => onDelete(kind, row.id)}><Button danger type="text" icon={<DeleteOutlined />} /></Popconfirm> },
   ]} />
   return <Table<Point> rowKey="id" dataSource={data as Point[]} pagination={false} scroll={{ x: 620 }} columns={[
+    { title: '配图', width: 80, render: (_, row) => <KnowledgeImageAdmin point={row} /> },
     { title: '知识点', dataIndex: 'name', render: (v, row) => <div><strong>{v}</strong><small className="table-subline">{row.summary || '暂无摘要'}</small></div> }, { title: '领域', dataIndex: 'domain_id', width: 130, render: (v) => domainNames.get(v) }, { title: '难度', dataIndex: 'difficulty', width: 100, render: (v) => `${v} / 5` }, { title: '标签', dataIndex: 'tags', render: (tags: string[]) => tags.map((tag) => <Tag key={tag}>{tag}</Tag>) }, { title: '', width: 64, render: (_, row) => <Popconfirm title="删除该知识点？" onConfirm={() => onDelete(kind, row.id)}><Button danger type="text" icon={<DeleteOutlined />} /></Popconfirm> },
   ]} />
 }

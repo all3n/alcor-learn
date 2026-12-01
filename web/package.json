@@ -8,7 +8,7 @@
     "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts",
     "typecheck": "tsc --noEmit",
     "test:ai-report": "node --test scripts/test-ai-report.mjs",
-    "test:knowledge": "node --test scripts/test-knowledge-map.mjs",
+    "test:knowledge": "node --test --test-concurrency=1 scripts/test-knowledge-map.mjs scripts/test-knowledge-visual.mjs",
     "build": "pnpm gen:api && tsc --noEmit && vite build",
     "preview": "vite preview"
   },

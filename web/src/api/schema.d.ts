@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/study/lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studyLessons"];
+        put?: never;
+        post: operations["createStudyLesson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/lessons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get: operations["studyLesson"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ai/models": {
         parameters: {
             query?: never;
@@ -1845,6 +1879,46 @@ export interface components {
             color?: string;
             sort_order?: number;
         };
+        StudyDiagram: {
+            title: string;
+            nodes: {
+                id: string;
+                label: string;
+            }[];
+            edges: {
+                source: string;
+                target: string;
+                label: string;
+            }[];
+        } | null;
+        StudyLessonInput: {
+            point_id: number;
+            /** @enum {string} */
+            mode: "plain" | "examples" | "pitfalls" | "extend";
+            model?: string;
+            focus?: string;
+        };
+        StudyLesson: {
+            id: number;
+            point_id: number;
+            title: string;
+            mode: string;
+            model: string;
+            content_markdown: string;
+            diagram: components["schemas"]["StudyDiagram"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        KnowledgeImage: {
+            /**
+             * Format: uri
+             * @description HTTPS only; loaded after explicit user action
+             */
+            url: string;
+            alt: string;
+            caption: string;
+            source: string;
+        };
         Point: {
             /** Format: int64 */
             id: number;
@@ -1856,6 +1930,7 @@ export interface components {
             summary: string;
             /** @description Markdown */
             content: string;
+            images: components["schemas"]["KnowledgeImage"][];
             difficulty: number;
             tags: string[];
             /** Format: int64 */
@@ -1881,6 +1956,8 @@ export interface components {
             name: string;
             summary?: string;
             content?: string;
+            /** @description Omit to preserve existing images; empty array clears images */
+            images?: components["schemas"]["KnowledgeImage"][];
             /** @default 1 */
             difficulty: number;
             tags?: string[];
@@ -2106,6 +2183,17 @@ export interface components {
         };
     };
     responses: {
+        /** @description Saved AI explanation */
+        StudyLesson: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: components["schemas"]["StudyLesson"];
+                };
+            };
+        };
         /** @description Persisted report or learning plan */
         AIArtifact: {
             headers: {
@@ -2226,6 +2314,69 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    studyLessons: {
+        parameters: {
+            query?: {
+                point_id?: number;
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Personal knowledge explanations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PageMeta"] & {
+                            items: components["schemas"]["StudyLesson"][];
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createStudyLesson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyLessonInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["StudyLesson"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    studyLesson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StudyLesson"];
+            404: components["responses"]["Error"];
+        };
+    };
     aiModels: {
         parameters: {
             query?: never;

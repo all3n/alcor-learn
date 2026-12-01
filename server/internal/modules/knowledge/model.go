@@ -4,6 +4,8 @@
 package knowledge
 
 import (
+	"encoding/json"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -38,6 +40,7 @@ type Point struct {
 	Name       string
 	Summary    string
 	Content    string
+	ImagesJSON string
 	Difficulty int
 	Tags       string // comma separated; exposed as []string
 	CreatedBy  uint64
@@ -75,17 +78,18 @@ type DomainDTO struct {
 
 // PointDTO is the API view of a Point.
 type PointDTO struct {
-	ID         uint64    `json:"id"`
-	DomainID   uint64    `json:"domain_id"`
-	ParentID   *uint64   `json:"parent_id"`
-	Name       string    `json:"name"`
-	Summary    string    `json:"summary"`
-	Content    string    `json:"content"`
-	Difficulty int       `json:"difficulty"`
-	Tags       []string  `json:"tags"`
-	CreatedBy  uint64    `json:"created_by"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         uint64       `json:"id"`
+	DomainID   uint64       `json:"domain_id"`
+	ParentID   *uint64      `json:"parent_id"`
+	Name       string       `json:"name"`
+	Summary    string       `json:"summary"`
+	Content    string       `json:"content"`
+	Images     []PointImage `json:"images"`
+	Difficulty int          `json:"difficulty"`
+	Tags       []string     `json:"tags"`
+	CreatedBy  uint64       `json:"created_by"`
+	CreatedAt  time.Time    `json:"created_at"`
+	UpdatedAt  time.Time    `json:"updated_at"`
 }
 
 // PointOption is a lightweight point used by selectors.
@@ -106,11 +110,38 @@ type RelationDTO struct {
 
 // ToPointDTO maps a Point.
 func ToPointDTO(p Point) PointDTO {
+	images := []PointImage{}
+	if p.ImagesJSON != "" {
+		_ = json.Unmarshal([]byte(p.ImagesJSON), &images)
+	}
+	if images == nil {
+		images = []PointImage{}
+	}
 	return PointDTO{
 		ID: p.ID, DomainID: p.DomainID, ParentID: p.ParentID, Name: p.Name, Summary: p.Summary,
-		Content: p.Content, Difficulty: p.Difficulty, Tags: SplitTags(p.Tags), CreatedBy: p.CreatedBy,
+		Content: p.Content, Images: images, Difficulty: p.Difficulty, Tags: SplitTags(p.Tags), CreatedBy: p.CreatedBy,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
+}
+
+type PointImage struct {
+	URL     string `json:"url"`
+	Alt     string `json:"alt"`
+	Caption string `json:"caption"`
+	Source  string `json:"source"`
+}
+
+func ValidImages(images []PointImage) bool {
+	if len(images) > 6 {
+		return false
+	}
+	for _, image := range images {
+		parsed, err := url.Parse(image.URL)
+		if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil || len(image.URL) > 2048 || len(strings.TrimSpace(image.Alt)) == 0 || len(image.Alt) > 512 || len(image.Caption) > 1024 || len(image.Source) > 512 {
+			return false
+		}
+	}
+	return true
 }
 
 // ToRelationDTO maps a Relation.

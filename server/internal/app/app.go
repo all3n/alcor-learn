@@ -26,6 +26,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/modules/learning"
 	"github.com/all3n/alcor-learn/server/internal/modules/mastery"
 	"github.com/all3n/alcor-learn/server/internal/modules/plugins"
+	"github.com/all3n/alcor-learn/server/internal/modules/study"
 	"github.com/all3n/alcor-learn/server/internal/modules/user"
 	"github.com/all3n/alcor-learn/server/internal/pkg/authn"
 	"github.com/all3n/alcor-learn/server/internal/pkg/httpx"
@@ -42,6 +43,7 @@ type Services struct {
 	Plugins   plugins.Service
 	Content   content.Service
 	AI        *ai.Service
+	Study     *study.Service
 }
 
 // App holds the wired application.
@@ -85,10 +87,11 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 	contentRunner := content.NewRunner(contentRepo, contentService, cfg.Content.ScanInterval, cfg.Content.Concurrency, func(message string, values ...any) { logger.Error(message, values...) })
 	pluginUpdater := plugins.NewUpdater(pluginService, cfg.Plugins.UpdateInterval, func(message string, values ...any) { logger.Warn(message, values...) })
 	aiService := ai.NewService(ai.NewRepository(db), tx, cfg, ai.ContextBuilder{Users: users, Dashboard: dash, Languages: lang, Knowledge: know, Mastery: mast}, ai.LearningWriter{Learning: learn}, ai.Client{})
+	studyService := study.NewService(study.NewRepository(db), tx, cfg, study.ContextBuilder{Knowledge: know, Users: users}, know, learn, ai.Client{})
 
 	a := &App{
 		Config: cfg, DB: db, Logger: logger, Tokens: tokens,
-		Services: Services{Users: users, Knowledge: know, Language: lang, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService, AI: aiService},
+		Services: Services{Users: users, Knowledge: know, Language: lang, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService, AI: aiService, Study: studyService},
 		graph:    graph, dash: dash, contentRunner: contentRunner, pluginUpdater: pluginUpdater,
 	}
 	// Register new modules here.
@@ -96,6 +99,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
 		auth.NewModule(users, tokens, auth.Options{AllowRegister: cfg.Auth.AllowRegister}),
 		user.NewModule(users),
 		knowledge.NewModule(know, graph),
+		study.NewModule(studyService),
 		language.NewModule(lang),
 		learning.NewModule(learn),
 		mastery.NewModule(mast),

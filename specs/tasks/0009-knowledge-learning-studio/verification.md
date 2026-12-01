@@ -23,3 +23,11 @@
 - `pnpm -C web test:knowledge`：3 项通过，覆盖逐级展开/收起、搜索路径、断链、循环、跨领域父关系与节点数量限制。
 - `pnpm -C web build`：通过，包含 OpenAPI 生成、TypeScript 检查和 Vite 生产构建；原有大分块提示仍存在。
 - 尚未完成浏览器交互与窄屏视觉验收；阶段 2、3、4 的验证待执行。
+
+## 阶段 2 结果
+
+- `go test ./internal/modules/study ./internal/modules/knowledge ./internal/modules/ai ./internal/migration ./internal/app`：通过。
+- 覆盖模型解读格式/断链示意图拒绝、失败不保存、未知模型、超时、知识可见性、跨用户访问、家庭只读和图片字段保留/清空。
+- `pnpm -C web test:knowledge`：5 项通过，包含图片默认不加载、危险协议拒绝、固定 SVG 文本转义和文字版替代；测试串行运行，避免 Vite 测试服务端口竞争。
+- `pnpm -C web build`：通过，包含类型检查；已有大分块提示仍存在。
+- fixture Provider 由 httptest 提供，未使用真实密钥或真实付费模型。浏览器视觉和实际点击仍待阶段 4 检查。

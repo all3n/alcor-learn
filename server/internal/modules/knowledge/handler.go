@@ -304,7 +304,7 @@ func (m *Module) getPoint(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	p, err := m.svc.GetPoint(c.Request.Context(), id)
+	p, err := VisiblePoint(c.Request.Context(), m.svc, middleware.CurrentPrincipal(c).UserID, id)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

@@ -28,6 +28,15 @@ func TestUpDownRoundTrip(t *testing.T) {
 	}
 
 	require.NoError(t, m.Up(), "up must be idempotent")
+	assert.True(t, db.Migrator().HasTable("study_lessons"))
+	assert.True(t, db.Migrator().HasTable("study_practices"))
+	assert.True(t, db.Migrator().HasTable("study_attempts"))
+	assert.True(t, db.Migrator().HasColumn("knowledge_points", "images_json"))
+	require.NoError(t, m.Down())
+	assert.False(t, db.Migrator().HasTable("study_lessons"))
+	assert.False(t, db.Migrator().HasColumn("knowledge_points", "images_json"))
+	require.NoError(t, m.Up())
+	require.NoError(t, m.Down())
 
 	require.NoError(t, m.Down())
 	assert.False(t, db.Migrator().HasTable("ai_artifacts"))

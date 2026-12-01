@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -20,13 +21,14 @@ type DomainInput struct {
 
 // PointInput creates or replaces a knowledge point.
 type PointInput struct {
-	DomainID   uint64   `json:"domain_id" binding:"required"`
-	ParentID   *uint64  `json:"parent_id"`
-	Name       string   `json:"name" binding:"required,max=128"`
-	Summary    string   `json:"summary" binding:"max=512"`
-	Content    string   `json:"content" binding:"max=65535"`
-	Difficulty int      `json:"difficulty" binding:"omitempty,min=1,max=5"`
-	Tags       []string `json:"tags" binding:"max=20,dive,max=32"`
+	DomainID   uint64        `json:"domain_id" binding:"required"`
+	ParentID   *uint64       `json:"parent_id"`
+	Name       string        `json:"name" binding:"required,max=128"`
+	Summary    string        `json:"summary" binding:"max=512"`
+	Content    string        `json:"content" binding:"max=65535"`
+	Difficulty int           `json:"difficulty" binding:"omitempty,min=1,max=5"`
+	Tags       []string      `json:"tags" binding:"max=20,dive,max=32"`
+	Images     *[]PointImage `json:"images"`
 }
 
 // PointQuery lists points.
@@ -490,6 +492,16 @@ func (s *service) UpdatePoint(ctx context.Context, id uint64, in PointInput) (*P
 
 // applyPoint validates in against the store and copies it onto p.
 func (s *service) applyPoint(ctx context.Context, p *Point, in PointInput) error {
+	if in.Images != nil {
+		if !ValidImages(*in.Images) {
+			return errs.ErrBadRequest.WithMessage("配图需要 HTTPS 地址、替代文字，且最多 6 张")
+		}
+		encoded, err := json.Marshal(*in.Images)
+		if err != nil {
+			return err
+		}
+		p.ImagesJSON = string(encoded)
+	}
 	if _, err := s.repo.FindDomain(ctx, in.DomainID); err != nil {
 		return err
 	}
@@ -510,6 +522,23 @@ func (s *service) applyPoint(ctx context.Context, p *Point, in PointInput) error
 	p.Summary, p.Content = strings.TrimSpace(in.Summary), in.Content
 	p.Difficulty, p.Tags = difficulty, JoinTags(in.Tags)
 	return nil
+}
+
+func VisiblePoint(ctx context.Context, svc Service, userID, pointID uint64) (*Point, error) {
+	point, err := svc.GetPoint(ctx, pointID)
+	if err != nil {
+		return nil, err
+	}
+	domains, err := svc.ListDomainsForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, domain := range domains {
+		if domain.ID == point.DomainID {
+			return point, nil
+		}
+	}
+	return nil, errs.ErrNotFound
 }
 
 // validateParent walks up from parentID; selfID==0 means a new point.

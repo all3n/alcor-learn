@@ -101,6 +101,9 @@ export async function request<T>(
 
 export const api = {
   aiModels: () => request<Schema['AIModels']>('/ai/models'),
+  studyLessons: (pointId: number, page = 1) => request<Page<Schema['StudyLesson']>>('/study/lessons', { query: { point_id: pointId, page, page_size: 6 } }),
+  studyLesson: (id: number) => request<Schema['StudyLesson']>(`/study/lessons/${id}`),
+  createStudyLesson: (body: Schema['StudyLessonInput']) => request<Schema['StudyLesson']>('/study/lessons', { method: 'POST', body: JSON.stringify(body) }),
   aiContext: () => request<Schema['AIContext']>('/ai/context-preview'),
   aiGenerate: (body: Schema['AIGenerateInput']) => request<AIArtifact>('/ai/generate', { method: 'POST', body: JSON.stringify(body) }),
   aiArtifacts: (query: { kind?: AIKind; page?: number }) => request<Page<AIArtifact>>('/ai/artifacts', { query }),
@@ -193,6 +196,7 @@ export const api = {
   createDomain: (body: Record<string, unknown>) => request<Domain>('/admin/knowledge/domains', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
   deleteDomain: (id: number) => request<void>(`/admin/knowledge/domains/${id}`, { method: 'DELETE', skipActAs: true }),
   createPoint: (body: Record<string, unknown>) => request<Point>('/admin/knowledge/points', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
+  updatePoint: (id: number, body: Record<string, unknown>) => request<Point>(`/admin/knowledge/points/${id}`, { method: 'PUT', body: JSON.stringify(body), skipActAs: true }),
   deletePoint: (id: number) => request<void>(`/admin/knowledge/points/${id}`, { method: 'DELETE', skipActAs: true }),
   relations: () => request<Relation[]>('/knowledge/relations'),
   createRelation: (body: Record<string, unknown>) => request<Relation>('/admin/knowledge/relations', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),

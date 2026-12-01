@@ -4,6 +4,8 @@ import { api, type Graph } from './api/client'
 import { useAuth } from './auth'
 import { AIReport } from './ai-report'
 import { relationLabels } from './knowledge-map'
+import { KnowledgeImages } from './knowledge-visual'
+import { KnowledgeStudy } from './knowledge-study'
 
 export function KnowledgeDetail({ id, graph, onNavigate }: { id: number; graph: Graph; onNavigate: (id: number) => void }) {
   const { activeUser } = useAuth()
@@ -18,6 +20,7 @@ export function KnowledgeDetail({ id, graph, onNavigate }: { id: number; graph: 
     <Typography.Title level={3}>{point.name}</Typography.Title>
     {point.summary && <Typography.Paragraph className="knowledge-summary">{point.summary}</Typography.Paragraph>}
     <AIReport content={point.content || '这个知识点还没有详细正文，可以先浏览关联知识。'} />
+    <KnowledgeImages images={point.images} />
     <Typography.Title level={4}>知识连接</Typography.Title>
     {links.length ? <Space orientation="vertical" style={{ width: '100%' }}>{links.map((link, index) => {
       const otherId = link.source === id ? link.target : link.source
@@ -25,5 +28,6 @@ export function KnowledgeDetail({ id, graph, onNavigate }: { id: number; graph: 
       const label = link.type === 'contains' ? (link.target === id ? '所属主题' : '子知识点') : link.type === 'prerequisite' ? (link.target === id ? '先学基础' : '后续学习') : relationLabels[link.type]
       return other && <Button key={index} block className="knowledge-link" onClick={() => onNavigate(otherId)}><Tag>{label}</Tag>{other.name} →</Button>
     })}</Space> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂时没有关联知识" />}
+    <KnowledgeStudy key={`${activeUser?.id}-${id}`} pointId={id} />
   </div>
 }
