@@ -22,6 +22,21 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, 72*time.Hour, cfg.Auth.TokenTTL)
 }
 
+func TestSpeechProviderConfiguration(t *testing.T) {
+	t.Setenv("ALCOR_SERVER_MODE", "test")
+	t.Setenv("SPEECH_FIXTURE_KEY", "private-fixture")
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("speech:\n  providers:\n    google:\n      type: google\n      api_key: '${env:SPEECH_FIXTURE_KEY}'\n    youdao:\n      type: youdao\n      voices:\n        - {name: exiaomei, locale: ru-RU, label: 俄小美}\n"), 0600))
+	cfg, err := Load(path)
+	require.NoError(t, err)
+	require.Equal(t, "private-fixture", cfg.Speech.Providers["google"].APIKey)
+	require.Equal(t, "ru-RU", cfg.Speech.Providers["youdao"].Voices[0].Locale)
+	cfg.Speech.Providers["browser"] = SpeechProviderConfig{Type: "unknown", APIKey: "private-fixture"}
+	err = cfg.Validate()
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "private-fixture")
+}
+
 func TestLoadFileAndEnvOverride(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)

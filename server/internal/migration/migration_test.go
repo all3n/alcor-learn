@@ -34,14 +34,16 @@ func TestUpDownRoundTrip(t *testing.T) {
 	assert.True(t, db.Migrator().HasTable("study_attempts"))
 	assert.True(t, db.Migrator().HasColumn("knowledge_points", "images_json"))
 	assert.True(t, db.Migrator().HasColumn("ai_artifacts", "plan_settings_json"))
+	assert.True(t, db.Migrator().HasTable("language_speech_preferences"))
+	require.NoError(t, m.Down())
+	assert.False(t, db.Migrator().HasTable("language_speech_preferences"))
 	require.NoError(t, m.Down())
 	assert.False(t, db.Migrator().HasColumn("ai_artifacts", "plan_settings_json"))
 	require.NoError(t, m.Down())
 	assert.False(t, db.Migrator().HasTable("study_lessons"))
 	assert.False(t, db.Migrator().HasColumn("knowledge_points", "images_json"))
 	require.NoError(t, m.Up())
-	require.NoError(t, m.Down())
-	require.NoError(t, m.Down())
+	require.NoError(t, m.DownTo("20261130_0005_ai_artifacts"))
 
 	require.NoError(t, m.Down())
 	assert.False(t, db.Migrator().HasTable("ai_artifacts"))
@@ -64,9 +66,7 @@ func TestStudyUpgradePreservesExistingKnowledge(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = database.Close(db) })
 	m := migration.New(db)
-	require.NoError(t, m.Up())
-	require.NoError(t, m.Down())
-	require.NoError(t, m.Down())
+	require.NoError(t, m.UpTo("20261130_0005_ai_artifacts"))
 	now := time.Now()
 	require.NoError(t, db.Exec("INSERT INTO knowledge_domains (id, name, description, color, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", 99, "原有领域", "已有数据", "#123456", 0, now, now).Error)
 	require.NoError(t, db.Exec("INSERT INTO knowledge_points (id, domain_id, name, summary, content, difficulty, tags, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", 99, 99, "原有知识", "摘要", "保留原有正文", 1, "基础", 1, now, now).Error)
@@ -76,8 +76,7 @@ func TestStudyUpgradePreservesExistingKnowledge(t *testing.T) {
 		require.NoError(t, db.Table("knowledge_points").Where("id = ?", 99).Select("content").Scan(&content).Error)
 		require.Equal(t, "保留原有正文", content)
 		require.True(t, db.Migrator().HasColumn("knowledge_points", "images_json"))
-		require.NoError(t, m.Down())
-		require.NoError(t, m.Down())
+		require.NoError(t, m.DownTo("20261130_0005_ai_artifacts"))
 		require.False(t, db.Migrator().HasColumn("knowledge_points", "images_json"))
 	}
 	require.NoError(t, m.Up())
@@ -95,12 +94,29 @@ func TestPlanSettingsUpgradePreservesOldPlans(t *testing.T) {
 		require.NoError(t, m.Up())
 		require.True(t, db.Migrator().HasColumn("ai_artifacts", "plan_settings_json"))
 		require.NoError(t, db.Table("ai_artifacts").Where("id = ?", 99).Update("plan_settings_json", `{"goal":"测试"}`).Error)
-		require.NoError(t, m.Down())
+		require.NoError(t, m.DownTo("20261201_0006_knowledge_study"))
 		var row struct{ Title, ContentMarkdown, PlanItemsJSON string }
 		require.NoError(t, db.Table("ai_artifacts").Where("id = ?", 99).Scan(&row).Error)
 		require.Equal(t, "原有计划", row.Title)
 		require.Equal(t, "保留正文", row.ContentMarkdown)
 		require.Contains(t, row.PlanItemsJSON, `"done":true`)
+	}
+	require.NoError(t, m.Up())
+}
+
+func TestSpeechMigrationKeepsLanguageData(t *testing.T) {
+	db, err := database.Open(config.DatabaseConfig{Driver: "sqlite", DSN: ":memory:", LogLevel: "silent"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close(db) })
+	m := migration.New(db)
+	require.NoError(t, m.UpTo("20261201_0007_targeted_ai_plans"))
+	for range 2 {
+		require.NoError(t, m.Up())
+		require.True(t, db.Migrator().HasTable("language_speech_preferences"))
+		require.NoError(t, m.Down())
+		require.True(t, db.Migrator().HasTable("language_profiles"))
+		require.True(t, db.Migrator().HasTable("language_vocab_items"))
+		require.False(t, db.Migrator().HasTable("language_speech_preferences"))
 	}
 	require.NoError(t, m.Up())
 }

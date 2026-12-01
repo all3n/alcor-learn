@@ -31,6 +31,7 @@ func all() []*gormigrate.Migration {
 		m20261130_0005AIArtifacts(),
 		m20261201_0006KnowledgeStudy(),
 		m20261201_0007TargetedAIPlans(),
+		m20261201_0008LanguageSpeech(),
 	}
 }
 

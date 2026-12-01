@@ -4,6 +4,56 @@
  */
 
 export interface paths {
+    "/speech/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["speechProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speech/preferences/{language}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                language: string;
+            };
+            cookie?: never;
+        };
+        get: operations["speechPreference"];
+        put: operations["saveSpeechPreference"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speech/synthesize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["synthesizeSpeech"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/study/practices": {
         parameters: {
             query?: never;
@@ -1427,6 +1477,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SpeechVoice: {
+            name: string;
+            locale: string;
+            label: string;
+        };
+        SpeechProvider: {
+            id: string;
+            label: string;
+            available: boolean;
+            message: string;
+            voices: components["schemas"]["SpeechVoice"][];
+        };
+        SpeechPreference: {
+            language_code: string;
+            provider: string;
+            locale: string;
+            voice: string;
+            rate: number;
+        };
+        SpeechInput: components["schemas"]["SpeechPreference"] & {
+            /** @description UTF-8 encoding must also be at most 2000 bytes */
+            text: string;
+        };
         /** @enum {string} */
         AIKind: "personal_report" | "study_plan" | "language_coach" | "custom_analysis";
         AIModels: {
@@ -2491,6 +2564,109 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    speechProviders: {
+        parameters: {
+            query: {
+                language_code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pronunciation channels and available voices for this language */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SpeechProvider"][];
+                    };
+                };
+            };
+        };
+    };
+    speechPreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                language: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved language preference or browser default */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SpeechPreference"];
+                    };
+                };
+            };
+        };
+    };
+    saveSpeechPreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                language: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechPreference"];
+            };
+        };
+        responses: {
+            /** @description Saved pronunciation preference */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SpeechPreference"];
+                    };
+                };
+            };
+        };
+    };
+    synthesizeSpeech: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechInput"];
+            };
+        };
+        responses: {
+            /** @description Authenticated MP3 audio, never publicly cached */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/mpeg": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
     studyPractices: {
         parameters: {
             query?: {

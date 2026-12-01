@@ -57,3 +57,21 @@ content:
 #     base_url: https://api.openai.com/v1
 #     api_key: '${env:OPENAI_API_KEY}'
 #     models: [gpt-4o-mini]
+
+# 云发音渠道使用官方 API；未配置时可使用匹配的浏览器语音。
+# speech:
+#   providers:
+#     google:
+#       type: google
+#       label: Google Cloud TTS
+#       api_key: '${env:GOOGLE_TTS_API_KEY}'
+#     youdao:
+#       type: youdao
+#       label: 网易有道智云
+#       app_key: '${env:YOUDAO_APP_KEY}'
+#       app_secret: '${env:YOUDAO_APP_SECRET}'
+#       voices:
+#         - {name: Noah, locale: en-US, label: 'Noah · 美式英语'}
+#         - {name: neale, locale: en-GB, label: 'neale · 英式英语'}
+#         - {name: exiaomei, locale: ru-RU, label: '俄小美'}
+#         - {name: youxiaoqin, locale: zh-CN, label: '有小沁'}

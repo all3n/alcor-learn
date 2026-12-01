@@ -38,10 +38,31 @@ type Config struct {
 	Bootstrap  BootstrapConfig              `mapstructure:"bootstrap"`
 	Plugins    PluginsConfig                `mapstructure:"plugins"`
 	Content    ContentConfig                `mapstructure:"content"`
+	Speech     SpeechConfig                 `mapstructure:"speech"`
 	LLM        map[string]any               `mapstructure:"llm"`
 	Providers  map[string]LLMProviderConfig `mapstructure:"-"`
 	LLMDefault string                       `mapstructure:"-"`
 	LLMTimeout time.Duration                `mapstructure:"-"`
+}
+
+type SpeechConfig struct {
+	Providers map[string]SpeechProviderConfig `mapstructure:"providers"`
+}
+
+type SpeechVoiceConfig struct {
+	Name   string `mapstructure:"name" json:"name"`
+	Locale string `mapstructure:"locale" json:"locale"`
+	Label  string `mapstructure:"label" json:"label"`
+}
+
+type SpeechProviderConfig struct {
+	Type        string              `mapstructure:"type"`
+	Label       string              `mapstructure:"label"`
+	APIKey      string              `mapstructure:"api_key" json:"-"`
+	AccessToken string              `mapstructure:"access_token" json:"-"`
+	AppKey      string              `mapstructure:"app_key" json:"-"`
+	AppSecret   string              `mapstructure:"app_secret" json:"-"`
+	Voices      []SpeechVoiceConfig `mapstructure:"voices"`
 }
 
 // LLMProviderConfig configures one LLM provider (first-level key under llm:).
@@ -560,6 +581,16 @@ func (c *Config) parseOneProvider(name string, sub map[string]any) {
 
 // Validate rejects configurations that would be unsafe or unusable.
 func (c *Config) Validate() error {
+	for id, provider := range c.Speech.Providers {
+		if id == "browser" || !regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`).MatchString(id) || (provider.Type != "google" && provider.Type != "youdao") {
+			return errors.New("speech provider id or type is invalid")
+		}
+		for _, voice := range provider.Voices {
+			if voice.Name == "" || len(voice.Name) > 192 || !regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`).MatchString(voice.Locale) {
+				return errors.New("speech voice name or locale is invalid")
+			}
+		}
+	}
 	var errs []error
 	switch c.Server.Mode {
 	case "debug", "release", "test":
