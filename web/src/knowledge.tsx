@@ -4,7 +4,7 @@ import { Alert, Breadcrumb, Button, Card, Drawer, Empty, Flex, Segmented, Select
 import ReactECharts from 'echarts-for-react'
 import { api } from './api/client'
 import { useAuth } from './auth'
-import { ancestorPath, buildForest, relationLabels, visibleMap } from './knowledge-map'
+import { ancestorPath, buildForest, mapPositions, relationLabels, visibleMap } from './knowledge-map'
 import { KnowledgeDetail } from './knowledge-detail'
 
 type NavigationNode = { key: string; title: string; children: NavigationNode[] }
@@ -27,7 +27,8 @@ function KnowledgeWorkspace() {
   const forest = useMemo(() => buildForest(graph.data || { nodes: [], links: [], categories: [] }), [graph.data])
   const domainKey = String(domainId || 'all')
   const expanded = new Set(expandedByDomain[domainKey] || [...forest.values()].filter(node => !node.parent).map(node => node.id))
-  const visible = visibleMap(forest, expanded)
+  const visible = visibleMap(forest, expanded, 160, selected)
+  const positions = mapPositions(visible.nodes)
   const node = selected ? forest.get(selected) : undefined
   const path = selected ? ancestorPath(forest, selected) : []
   const setExpanded = (keys: string[]) => setExpandedByDomain(previous => ({ ...previous, [domainKey]: keys }))
@@ -42,7 +43,7 @@ function KnowledgeWorkspace() {
     tooltip: { renderMode: 'richText', formatter: ({ data }: { data: { name?: string } }) => data.name || '' },
     series: [{ type: 'graph', layout: mode === '关系图谱' ? 'force' : 'none', roam: true, draggable: mode === '关系图谱',
       force: { repulsion: 500, edgeLength: [100, 180] },
-      data: visible.nodes.map(({ node: entry, depth }, index) => ({ id: entry.id, name: `${entry.name}${entry.children.length ? `  ${expanded.has(entry.id) ? '−' : '+'}${entry.children.length}` : ''}`, x: depth * 220, y: index * 70, symbol: 'roundRect', symbolSize: [150, 42], itemStyle: { color: entry.id === selected ? '#0f766e' : entry.pointId ? '#f0f8f5' : '#e4eeef', borderColor: entry.color, borderWidth: entry.id === selected ? 3 : 1 }, label: { show: true, color: entry.id === selected ? '#fff' : '#234341', width: 135, overflow: 'truncate' } })),
+      data: visible.nodes.map(({ node: entry }) => ({ id: entry.id, name: `${entry.name}${entry.children.length ? `  ${expanded.has(entry.id) ? '−' : '+'}${entry.children.length}` : ''}`, ...positions.get(entry.id), symbol: 'roundRect', symbolSize: [150, 42], itemStyle: { color: entry.id === selected ? '#0f766e' : entry.pointId ? '#f0f8f5' : '#e4eeef', borderColor: entry.color, borderWidth: entry.id === selected ? 3 : 1 }, label: { show: true, color: entry.id === selected ? '#fff' : '#234341', width: 135, overflow: 'truncate' } })),
       links: [...visible.nodes.flatMap(({ node: entry }) => entry.parent && visibleIds.has(entry.parent) ? [{ source: entry.parent, target: entry.id, name: '层级', lineStyle: { color: '#9db9b3' } }] : []), ...(mode === '关系图谱' ? (graph.data?.links || []).filter(link => link.type !== 'contains' && visibleIds.has(String(link.source)) && visibleIds.has(String(link.target))).map(link => ({ source: String(link.source), target: String(link.target), name: relationLabels[link.type], symbol: ['none', link.type === 'prerequisite' ? 'arrow' : 'none'], lineStyle: { type: link.type === 'related' ? 'dashed' : 'solid', color: link.type === 'extends' ? '#b28bca' : '#dcaa65', curveness: .15 } })) : [])],
       emphasis: { focus: 'adjacency' },
     }],
@@ -60,7 +61,7 @@ function KnowledgeWorkspace() {
     </Card>
     {graph.isError ? <Alert type="error" title="图谱读取失败" action={<Button onClick={() => void graph.refetch()}>重试</Button>} /> : graph.isPending ? <div className="knowledge-loading"><Spin description="正在整理知识脉络" /></div> : !forest.size ? <Empty description="当前领域还没有知识点，可以在知识管理中添加" /> : <Card className="knowledge-canvas">
       {visible.truncated && <Alert type="info" title="当前只展示前 160 个节点，请选择领域或收起部分分支后继续探索。" />}
-      {mode === '目录' ? <Tree blockNode showLine expandedKeys={[...expanded]} selectedKeys={selected ? [selected] : []} onExpand={keys => setExpanded(keys.map(String))} onSelect={keys => keys[0] && navigate(String(keys[0]))} treeData={treeNodes([...forest.values()].filter(entry => !entry.parent).map(entry => entry.id))} /> : <ReactECharts key={`${domainKey}-${viewKey}-${mode}`} option={option} notMerge className="knowledge-chart" onEvents={{ click: (event: { dataType: string; data: { id?: string } }) => { if (event.dataType === 'node' && event.data.id) navigate(event.data.id) } }} />}
+      {mode === '目录' ? <Tree blockNode showLine expandedKeys={[...expanded]} selectedKeys={selected ? [selected] : []} onExpand={keys => setExpanded(keys.map(String))} onSelect={keys => keys[0] && navigate(String(keys[0]))} treeData={treeNodes([...forest.values()].filter(entry => !entry.parent).map(entry => entry.id))} /> : <ReactECharts key={`${domainKey}-${viewKey}-${mode}`} option={option} className="knowledge-chart" onEvents={{ click: (event: { dataType: string; data: { id?: string } }) => { if (event.dataType === 'node' && event.data.id) navigate(event.data.id) } }} />}
       <Space wrap className="knowledge-legend"><Tag color="cyan">层级连接</Tag><Tag color="gold">前置知识</Tag><Tag>虚线：相关</Tag><Tag color="purple">延伸学习</Tag><Typography.Text type="secondary">已展示 {visible.nodes.length} 个节点</Typography.Text></Space>
     </Card>}
     <Drawer title="知识点阅读" size="large" open={open} onClose={() => setOpen(false)} className="knowledge-drawer" extra={node?.children.length ? <Button onClick={() => { setExpanded([...expanded, node.id]); setOpen(false) }}>展开子知识点</Button> : undefined}>

@@ -3,6 +3,7 @@ package migration_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,4 +53,26 @@ func TestUpDownRoundTrip(t *testing.T) {
 	assert.True(t, db.Migrator().HasTable("users"))
 	require.NoError(t, m.Down())
 	assert.False(t, db.Migrator().HasTable("users"))
+}
+
+func TestStudyUpgradePreservesExistingKnowledge(t *testing.T) {
+	db, err := database.Open(config.DatabaseConfig{Driver: "sqlite", DSN: ":memory:", LogLevel: "silent"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close(db) })
+	m := migration.New(db)
+	require.NoError(t, m.Up())
+	require.NoError(t, m.Down())
+	now := time.Now()
+	require.NoError(t, db.Exec("INSERT INTO knowledge_domains (id, name, description, color, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", 99, "原有领域", "已有数据", "#123456", 0, now, now).Error)
+	require.NoError(t, db.Exec("INSERT INTO knowledge_points (id, domain_id, name, summary, content, difficulty, tags, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", 99, 99, "原有知识", "摘要", "保留原有正文", 1, "基础", 1, now, now).Error)
+	for range 2 {
+		require.NoError(t, m.Up())
+		var content string
+		require.NoError(t, db.Table("knowledge_points").Where("id = ?", 99).Select("content").Scan(&content).Error)
+		require.Equal(t, "保留原有正文", content)
+		require.True(t, db.Migrator().HasColumn("knowledge_points", "images_json"))
+		require.NoError(t, m.Down())
+		require.False(t, db.Migrator().HasColumn("knowledge_points", "images_json"))
+	}
+	require.NoError(t, m.Up())
 }
