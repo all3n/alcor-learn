@@ -38,6 +38,8 @@ type VocabInput struct {
 	Meaning      string   `json:"meaning" binding:"required,max=512"`
 	Example      string   `json:"example" binding:"max=1024"`
 	Topic        string   `json:"topic" binding:"max=64"`
+	Tags         []string `json:"tags"`
+	BookIDs      []uint64 `json:"book_ids"`
 	Status       string   `json:"status" binding:"omitempty,oneof=new learning familiar mastered"`
 	Proficiency  *float64 `json:"proficiency" binding:"omitempty,min=0,max=100"`
 }
@@ -46,6 +48,8 @@ type VocabInput struct {
 type VocabQuery struct {
 	httpx.PageQuery
 	LanguageCode string `form:"language_code" binding:"omitempty,max=16"`
+	BookID       uint64 `form:"book_id"`
+	Tag          string `form:"tag" binding:"omitempty,max=64"`
 	Status       string `form:"status" binding:"omitempty,oneof=new learning familiar mastered"`
 	Topic        string `form:"topic" binding:"omitempty,max=64"`
 	Keyword      string `form:"keyword" binding:"omitempty,max=64"`
@@ -54,7 +58,7 @@ type VocabQuery struct {
 
 // ReviewVocabInput records a flashcard review on a vocabulary item.
 type ReviewVocabInput struct {
-	Outcome string `json:"outcome" binding:"required,oneof=known fuzzy forgot"`
+	Outcome string `json:"outcome" binding:"required,oneof=known fuzzy forgot mastered"`
 }
 
 // GrammarInput creates or updates a grammar topic.
@@ -74,6 +78,18 @@ type GrammarQuery struct {
 	Category     string `form:"category" binding:"omitempty,max=64"`
 }
 
+// ServiceOption customizes optional Service dependencies (such as dataset HTTP fetcher in tests).
+type ServiceOption func(*service)
+
+// WithDatasetFetcher injects a custom DatasetFetcher (used in tests/offline environments).
+func WithDatasetFetcher(f DatasetFetcher) ServiceOption {
+	return func(s *service) {
+		if f != nil {
+			s.fetcher = f
+		}
+	}
+}
+
 // Service is the language learning use-case API.
 type Service interface {
 	Overview(ctx context.Context, userID uint64) ([]LanguageSummaryDTO, error)
@@ -81,12 +97,31 @@ type Service interface {
 	DeleteProfile(ctx context.Context, userID uint64, code string) error
 	ApplyTemplate(ctx context.Context, userID uint64, templateCode string) (*LanguageSummaryDTO, error)
 
+	// Wordbooks, Catalog & Dataset Imports
+	ListCatalogBooks(ctx context.Context, userID uint64, languageCode string) ([]CatalogBookDTO, error)
+	SubscribeCatalogBook(ctx context.Context, userID uint64, catalogCode string) (*VocabBookDTO, error)
+	ListDatasetPresets(ctx context.Context, languageCode string) ([]DatasetPresetDTO, error)
+	ListWordbooks(ctx context.Context, userID uint64, languageCode string) ([]VocabBookDTO, error)
+	CreateWordbook(ctx context.Context, userID uint64, in VocabBookInput) (*VocabBookDTO, error)
+	UpdateWordbook(ctx context.Context, userID, id uint64, in VocabBookUpdateInput) (*VocabBookDTO, error)
+	DeleteWordbook(ctx context.Context, userID, id uint64) error
+	AddItemsToWordbook(ctx context.Context, userID, bookID uint64, vocabIDs []uint64) (*VocabBookDTO, error)
+	RemoveItemFromWordbook(ctx context.Context, userID, bookID, vocabID uint64) error
+
+	// Vocabulary, Tags & Flashcard Study Queue
 	ListVocab(ctx context.Context, userID uint64, q VocabQuery) ([]VocabItemDTO, int64, error)
 	CreateVocab(ctx context.Context, userID uint64, in VocabInput) (*VocabItemDTO, error)
 	UpdateVocab(ctx context.Context, userID, id uint64, in VocabInput) (*VocabItemDTO, error)
 	ReviewVocab(ctx context.Context, userID, id uint64, in ReviewVocabInput) (*VocabItemDTO, error)
 	DeleteVocab(ctx context.Context, userID, id uint64) error
+	ListTags(ctx context.Context, userID uint64, languageCode string) ([]TagSummaryDTO, error)
+	BatchUpdateVocabTags(ctx context.Context, userID uint64, in BatchVocabTagsInput) (*BatchTagResultDTO, error)
+	ImportVocab(ctx context.Context, userID uint64, in ImportVocabInput) (*ImportResultDTO, error)
+	ImportVocabFile(ctx context.Context, userID uint64, in ImportFileInput) (*ImportResultDTO, error)
+	ImportVocabRemote(ctx context.Context, userID uint64, in ImportRemoteInput) (*ImportResultDTO, error)
+	BuildStudySession(ctx context.Context, userID uint64, q StudySessionQuery) (*StudySessionDTO, error)
 
+	// Grammar
 	ListGrammar(ctx context.Context, userID uint64, q GrammarQuery) ([]GrammarTopicDTO, error)
 	CreateGrammar(ctx context.Context, userID uint64, in GrammarInput) (*GrammarTopicDTO, error)
 	UpdateGrammar(ctx context.Context, userID, id uint64, in GrammarInput) (*GrammarTopicDTO, error)
@@ -111,14 +146,24 @@ var defaultLanguageNames = map[string]string{
 }
 
 type service struct {
-	repo Repository
-	tx   database.Transactor
-	now  func() time.Time
+	repo    Repository
+	tx      database.Transactor
+	fetcher DatasetFetcher
+	now     func() time.Time
 }
 
 // NewService returns a language Service.
-func NewService(repo Repository, tx database.Transactor) Service {
-	return &service{repo: repo, tx: tx, now: time.Now}
+func NewService(repo Repository, tx database.Transactor, opts ...ServiceOption) Service {
+	s := &service{
+		repo:    repo,
+		tx:      tx,
+		fetcher: NewSafeDatasetFetcher(nil, 25*time.Second),
+		now:     time.Now,
+	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func normalizeCode(code string) string {
@@ -149,8 +194,7 @@ func (s *service) buildSummary(ctx context.Context, p Profile) (LanguageSummaryD
 		default:
 			m.NewVocabCount++
 		}
-		dto := ToVocabDTO(v, now)
-		if dto.Due {
+		if IsVocabDue(v, now) {
 			m.DueVocabCount++
 		}
 	}
@@ -433,6 +477,8 @@ func (s *service) ListVocab(ctx context.Context, userID uint64, q VocabQuery) ([
 	f := VocabFilter{
 		UserID:       userID,
 		LanguageCode: normalizeCode(q.LanguageCode),
+		BookID:       q.BookID,
+		Tag:          strings.TrimSpace(q.Tag),
 		Status:       q.Status,
 		Topic:        strings.TrimSpace(q.Topic),
 		Keyword:      strings.TrimSpace(q.Keyword),
@@ -444,7 +490,11 @@ func (s *service) ListVocab(ctx context.Context, userID uint64, q VocabQuery) ([
 	if err != nil {
 		return nil, 0, err
 	}
-	return httpx.MapSlice(items, func(v VocabItem) VocabItemDTO { return ToVocabDTO(v, now) }), total, nil
+	dtos, err := s.hydrateVocabDTOs(ctx, userID, items, now)
+	if err != nil {
+		return nil, 0, err
+	}
+	return dtos, total, nil
 }
 
 func (s *service) CreateVocab(ctx context.Context, userID uint64, in VocabInput) (*VocabItemDTO, error) {
@@ -454,6 +504,10 @@ func (s *service) CreateVocab(ctx context.Context, userID uint64, in VocabInput)
 		return nil, ErrInvalidLanguageCode
 	}
 	if err := s.ensureProfileExists(ctx, userID, code); err != nil {
+		return nil, err
+	}
+	validBooks, err := s.validateBooksForLanguage(ctx, userID, code, in.BookIDs)
+	if err != nil {
 		return nil, err
 	}
 	if _, err := s.repo.FindVocabByTerm(ctx, userID, code, term); err == nil {
@@ -489,17 +543,43 @@ func (s *service) CreateVocab(ctx context.Context, userID uint64, in VocabInput)
 		Proficiency:  prof,
 		NextReviewAt: &nextRev,
 	}
-	if err := s.repo.CreateVocab(ctx, v); err != nil {
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.CreateVocab(ctx, v); err != nil {
+			return err
+		}
+		if len(in.Tags) > 0 {
+			if err := s.repo.ReplaceVocabTags(ctx, userID, code, v.ID, in.Tags, now); err != nil {
+				return err
+			}
+		}
+		if len(validBooks) > 0 {
+			if err := s.repo.ReplaceVocabBooks(ctx, userID, v.ID, validBooks, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	dto := ToVocabDTO(*v, now)
-	return &dto, nil
+	dtos, err := s.hydrateVocabDTOs(ctx, userID, []VocabItem{*v}, now)
+	if err != nil {
+		return nil, err
+	}
+	return &dtos[0], nil
 }
 
 func (s *service) UpdateVocab(ctx context.Context, userID, id uint64, in VocabInput) (*VocabItemDTO, error) {
 	v, err := s.repo.FindVocab(ctx, userID, id)
 	if err != nil {
 		return nil, err
+	}
+	var validBooks []uint64
+	if in.BookIDs != nil {
+		validBooks, err = s.validateBooksForLanguage(ctx, userID, v.LanguageCode, in.BookIDs)
+		if err != nil {
+			return nil, err
+		}
 	}
 	term := strings.TrimSpace(in.Term)
 	if term != v.Term {
@@ -525,11 +605,31 @@ func (s *service) UpdateVocab(ctx context.Context, userID, id uint64, in VocabIn
 			v.Proficiency = defaultProficiencyForStatus(in.Status)
 		}
 	}
-	if err := s.repo.SaveVocab(ctx, v); err != nil {
+	now := s.now().UTC()
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.SaveVocab(ctx, v); err != nil {
+			return err
+		}
+		if in.Tags != nil {
+			if err := s.repo.ReplaceVocabTags(ctx, userID, v.LanguageCode, v.ID, in.Tags, now); err != nil {
+				return err
+			}
+		}
+		if in.BookIDs != nil {
+			if err := s.repo.ReplaceVocabBooks(ctx, userID, v.ID, validBooks, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	dto := ToVocabDTO(*v, s.now())
-	return &dto, nil
+	dtos, err := s.hydrateVocabDTOs(ctx, userID, []VocabItem{*v}, s.now())
+	if err != nil {
+		return nil, err
+	}
+	return &dtos[0], nil
 }
 
 func (s *service) ReviewVocab(ctx context.Context, userID, id uint64, in ReviewVocabInput) (*VocabItemDTO, error) {
@@ -538,28 +638,42 @@ func (s *service) ReviewVocab(ctx context.Context, userID, id uint64, in ReviewV
 		return nil, err
 	}
 	now := s.now().UTC()
+	var next time.Time
 	switch in.Outcome {
+	case OutcomeMastered:
+		v.Proficiency = math.Max(v.Proficiency, 95)
+		v.Status = StatusMastered
+		next = now.Add(14 * 24 * time.Hour)
 	case OutcomeKnown:
 		v.Proficiency = math.Min(100, math.Max(v.Proficiency+28, 65))
+		v.Status = statusFromProficiency(v.Proficiency)
+		next = scheduleNextReview(v.Status, now)
 	case OutcomeFuzzy:
 		v.Proficiency = math.Min(78, math.Max(35, v.Proficiency+10))
+		v.Status = statusFromProficiency(v.Proficiency)
+		next = scheduleNextReview(v.Status, now)
 	case OutcomeForgot:
 		v.Proficiency = math.Max(15, v.Proficiency*0.5)
+		v.Status = statusFromProficiency(v.Proficiency)
+		next = now
 	}
-	v.Status = statusFromProficiency(v.Proficiency)
 	v.ReviewCount++
 	v.LastReviewedAt = &now
-	next := scheduleNextReview(v.Status, now)
 	v.NextReviewAt = &next
 	if err := s.repo.SaveVocab(ctx, v); err != nil {
 		return nil, err
 	}
-	dto := ToVocabDTO(*v, now)
-	return &dto, nil
+	dtos, err := s.hydrateVocabDTOs(ctx, userID, []VocabItem{*v}, now)
+	if err != nil {
+		return nil, err
+	}
+	return &dtos[0], nil
 }
 
 func (s *service) DeleteVocab(ctx context.Context, userID, id uint64) error {
-	return s.repo.DeleteVocab(ctx, userID, id)
+	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		return s.repo.DeleteVocab(ctx, userID, id)
+	})
 }
 
 // ---- grammar ----

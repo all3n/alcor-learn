@@ -62,14 +62,32 @@ type App struct {
 	pluginUpdater *plugins.Updater
 }
 
+// Option customizes optional external adapters during application wiring (e.g. in integration tests).
+type Option func(*appOptions)
+
+type appOptions struct {
+	datasetFetcher language.DatasetFetcher
+}
+
+// WithLanguageDatasetFetcher overrides the remote dataset fetcher used by the language module.
+func WithLanguageDatasetFetcher(f language.DatasetFetcher) Option {
+	return func(o *appOptions) { o.datasetFetcher = f }
+}
+
 // New wires the application. It does not run migrations.
-func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger) *App {
+func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger, opts ...Option) *App {
+	var ao appOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&ao)
+		}
+	}
 	tx := database.NewTransactor(db)
 
 	users := user.NewService(user.NewRepository(db), tx)
 	knowledgeRepo := knowledge.NewRepository(db)
 	know := knowledge.NewService(knowledgeRepo, tx)
-	lang := language.NewService(language.NewRepository(db), tx)
+	lang := language.NewService(language.NewRepository(db), tx, language.WithDatasetFetcher(ao.datasetFetcher))
 	learn := learning.NewService(learning.NewRepository(db), know, tx, time.Local)
 	mast := mastery.NewService(mastery.NewRepository(db), know, tx)
 	graph := knowledge.NewGraphService(knowledgeRepo, mast)

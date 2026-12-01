@@ -927,6 +927,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/language/wordbooks/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLanguageCatalogBooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/wordbooks/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["subscribeLanguageCatalogBook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/datasets/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLanguageDatasetPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/wordbooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLanguageWordbooks"];
+        put?: never;
+        post: operations["createLanguageWordbook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/wordbooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateLanguageWordbook"];
+        post?: never;
+        delete: operations["deleteLanguageWordbook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/wordbooks/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addLanguageWordbookItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/wordbooks/{id}/items/{vocab_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                vocab_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeLanguageWordbookItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/language/vocab": {
         parameters: {
             query?: never;
@@ -937,6 +1056,102 @@ export interface paths {
         get: operations["listLanguageVocab"];
         put?: never;
         post: operations["createLanguageVocab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/vocab/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importLanguageVocab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/vocab/import-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importLanguageVocabFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/vocab/import-remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importLanguageVocabRemote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/vocab/tags/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["batchLanguageVocabTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLanguageTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/study-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLanguageStudySession"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1967,6 +2182,130 @@ export interface components {
             profile: components["schemas"]["LanguageProfile"];
             metrics: components["schemas"]["LanguageMetrics"];
         };
+        LanguageVocabBookBrief: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            cover_color: string;
+        };
+        LanguageVocabBook: {
+            /** Format: int64 */
+            id: number;
+            language_code: string;
+            name: string;
+            description: string;
+            source_type: string;
+            catalog_code: string;
+            cover_color: string;
+            daily_goal: number;
+            tags: string[];
+            total_count: number;
+            new_count: number;
+            learning_count: number;
+            familiar_count: number;
+            mastered_count: number;
+            due_count: number;
+            progress_pct: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LanguageVocabBookInput: {
+            language_code: string;
+            name: string;
+            description?: string;
+            cover_color?: string;
+            daily_goal?: number;
+            tags?: string[];
+        };
+        LanguageVocabBookUpdateInput: {
+            name: string;
+            description?: string;
+            cover_color?: string;
+            daily_goal?: number;
+            tags?: string[];
+        };
+        LanguageCatalogBook: {
+            code: string;
+            language_code: string;
+            name: string;
+            category: string;
+            level: string;
+            description: string;
+            cover_color: string;
+            word_count: number;
+            default_tags: string[];
+            sample_terms: string[];
+            subscribed: boolean;
+            /** Format: int64 */
+            user_book_id: number | null;
+        };
+        LanguageDatasetPreset: {
+            code: string;
+            language_code: string;
+            repo_name: string;
+            repo_url: string;
+            license: string;
+            book_name: string;
+            category: string;
+            description: string;
+            source_url: string;
+            format: string;
+            default_limit: number;
+            default_tags: string[];
+        };
+        LanguageTagSummary: {
+            tag: string;
+            count: number;
+        };
+        LanguageParsedVocabRow: {
+            term: string;
+            phonetic?: string;
+            part_of_speech?: string;
+            meaning: string;
+            example?: string;
+            topic?: string;
+            tags?: string[];
+        };
+        LanguageImportInput: {
+            language_code: string;
+            /** Format: int64 */
+            book_id?: number;
+            book_name?: string;
+            default_tags?: string[];
+            format?: string;
+            raw_text?: string;
+            items?: components["schemas"]["LanguageParsedVocabRow"][];
+            offset?: number;
+            limit?: number;
+        };
+        LanguageRemoteImportInput: {
+            language_code: string;
+            source_url: string;
+            /** Format: int64 */
+            book_id?: number;
+            book_name?: string;
+            default_tags?: string[];
+            offset?: number;
+            limit?: number;
+        };
+        LanguageImportResult: {
+            created_count: number;
+            merged_count: number;
+            skipped_count: number;
+            total_processed: number;
+            book: components["schemas"]["LanguageVocabBook"];
+        };
+        LanguageStudySession: {
+            mode: string;
+            limit: number;
+            due_total: number;
+            new_total: number;
+            total_in_scope: number;
+            book: components["schemas"]["LanguageVocabBook"];
+            items: components["schemas"]["LanguageVocabItem"][];
+        };
         LanguageVocabItem: {
             /** Format: int64 */
             id: number;
@@ -1977,6 +2316,8 @@ export interface components {
             meaning: string;
             example: string;
             topic: string;
+            tags: string[];
+            books: components["schemas"]["LanguageVocabBookBrief"][];
             /** @enum {string} */
             status: "new" | "learning" | "familiar" | "mastered";
             proficiency: number;
@@ -1999,6 +2340,8 @@ export interface components {
             meaning: string;
             example?: string;
             topic?: string;
+            tags?: string[];
+            book_ids?: number[];
             /** @enum {string} */
             status?: "new" | "learning" | "familiar" | "mastered";
             proficiency?: number;
@@ -4064,12 +4407,239 @@ export interface operations {
             };
         };
     };
+    listLanguageCatalogBooks: {
+        parameters: {
+            query?: {
+                language_code?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageCatalogBook"][];
+                    };
+                };
+            };
+        };
+    };
+    subscribeLanguageCatalogBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    catalog_code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVocabBook"];
+                    };
+                };
+            };
+        };
+    };
+    listLanguageDatasetPresets: {
+        parameters: {
+            query?: {
+                language_code?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageDatasetPreset"][];
+                    };
+                };
+            };
+        };
+    };
+    listLanguageWordbooks: {
+        parameters: {
+            query?: {
+                language_code?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVocabBook"][];
+                    };
+                };
+            };
+        };
+    };
+    createLanguageWordbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageVocabBookInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVocabBook"];
+                    };
+                };
+            };
+        };
+    };
+    updateLanguageWordbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageVocabBookUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVocabBook"];
+                    };
+                };
+            };
+        };
+    };
+    deleteLanguageWordbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    addLanguageWordbookItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    vocab_ids: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVocabBook"];
+                    };
+                };
+            };
+        };
+    };
+    removeLanguageWordbookItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                vocab_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listLanguageVocab: {
         parameters: {
             query?: {
                 page?: components["parameters"]["Page"];
                 page_size?: components["parameters"]["PageSize"];
                 language_code?: string;
+                book_id?: number;
+                tag?: string;
                 status?: "new" | "learning" | "familiar" | "mastered";
                 topic?: string;
                 keyword?: string;
@@ -4113,6 +4683,178 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["LanguageVocabItem"];
+                    };
+                };
+            };
+        };
+    };
+    importLanguageVocab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageImportInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageImportResult"];
+                    };
+                };
+            };
+        };
+    };
+    importLanguageVocabFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    language_code: string;
+                    /** Format: int64 */
+                    book_id?: number;
+                    book_name?: string;
+                    default_tags?: string;
+                    offset?: number;
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageImportResult"];
+                    };
+                };
+            };
+        };
+    };
+    importLanguageVocabRemote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageRemoteImportInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageImportResult"];
+                    };
+                };
+            };
+        };
+    };
+    batchLanguageVocabTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    vocab_ids: number[];
+                    add_tags?: string[];
+                    remove_tags?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            updated_count: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listLanguageTags: {
+        parameters: {
+            query?: {
+                language_code?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageTagSummary"][];
+                    };
+                };
+            };
+        };
+    };
+    getLanguageStudySession: {
+        parameters: {
+            query: {
+                language_code: string;
+                book_id?: number;
+                tag?: string;
+                mode?: "due_and_new" | "due_only" | "new_only" | "all";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageStudySession"];
                     };
                 };
             };
@@ -4179,7 +4921,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    outcome: "known" | "fuzzy" | "forgot";
+                    outcome: "known" | "fuzzy" | "forgot" | "mastered";
                 };
             };
         };

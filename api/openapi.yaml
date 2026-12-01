@@ -795,6 +795,117 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageSummary" } } }
+  /language/wordbooks/catalog:
+    get:
+      tags: [language]
+      operationId: listLanguageCatalogBooks
+      parameters:
+        - { name: language_code, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/LanguageCatalogBook" } } } }
+  /language/wordbooks/subscribe:
+    post:
+      tags: [language]
+      operationId: subscribeLanguageCatalogBook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [catalog_code]
+              properties:
+                catalog_code: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageVocabBook" } } }
+  /language/datasets/presets:
+    get:
+      tags: [language]
+      operationId: listLanguageDatasetPresets
+      parameters:
+        - { name: language_code, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/LanguageDatasetPreset" } } } }
+  /language/wordbooks:
+    get:
+      tags: [language]
+      operationId: listLanguageWordbooks
+      parameters:
+        - { name: language_code, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/LanguageVocabBook" } } } }
+    post:
+      tags: [language]
+      operationId: createLanguageWordbook
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageVocabBookInput" } } } }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageVocabBook" } } }
+  /language/wordbooks/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [language]
+      operationId: updateLanguageWordbook
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageVocabBookUpdateInput" } } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageVocabBook" } } }
+    delete:
+      tags: [language]
+      operationId: deleteLanguageWordbook
+      responses:
+        "204": { description: Deleted }
+  /language/wordbooks/{id}/items:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      tags: [language]
+      operationId: addLanguageWordbookItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vocab_ids]
+              properties:
+                vocab_ids: { type: array, items: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageVocabBook" } } }
+  /language/wordbooks/{id}/items/{vocab_id}:
+    parameters:
+      - { $ref: "#/components/parameters/ID" }
+      - { name: vocab_id, in: path, required: true, schema: { type: integer, format: int64 } }
+    delete:
+      tags: [language]
+      operationId: removeLanguageWordbookItem
+      responses:
+        "204": { description: Deleted }
   /language/vocab:
     get:
       tags: [language]
@@ -803,6 +914,8 @@ paths:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
         - { name: language_code, in: query, schema: { type: string } }
+        - { name: book_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: tag, in: query, schema: { type: string } }
         - { name: status, in: query, schema: { type: string, enum: [new, learning, familiar, mastered] } }
         - { name: topic, in: query, schema: { type: string } }
         - { name: keyword, in: query, schema: { type: string } }
@@ -821,6 +934,110 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageVocabItem" } } }
+  /language/vocab/import:
+    post:
+      tags: [language]
+      operationId: importLanguageVocab
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageImportInput" } } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageImportResult" } } }
+  /language/vocab/import-file:
+    post:
+      tags: [language]
+      operationId: importLanguageVocabFile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, language_code]
+              properties:
+                file: { type: string, format: binary }
+                language_code: { type: string }
+                book_id: { type: integer, format: int64 }
+                book_name: { type: string }
+                default_tags: { type: string }
+                offset: { type: integer }
+                limit: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageImportResult" } } }
+  /language/vocab/import-remote:
+    post:
+      tags: [language]
+      operationId: importLanguageVocabRemote
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageRemoteImportInput" } } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageImportResult" } } }
+  /language/vocab/tags/batch:
+    post:
+      tags: [language]
+      operationId: batchLanguageVocabTags
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vocab_ids]
+              properties:
+                vocab_ids: { type: array, items: { type: integer, format: int64 } }
+                add_tags: { type: array, items: { type: string } }
+                remove_tags: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [updated_count]
+                    properties:
+                      updated_count: { type: integer }
+  /language/tags:
+    get:
+      tags: [language]
+      operationId: listLanguageTags
+      parameters:
+        - { name: language_code, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/LanguageTagSummary" } } } }
+  /language/study-session:
+    get:
+      tags: [language]
+      operationId: getLanguageStudySession
+      parameters:
+        - { name: language_code, in: query, required: true, schema: { type: string } }
+        - { name: book_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: tag, in: query, schema: { type: string } }
+        - { name: mode, in: query, schema: { type: string, enum: [due_and_new, due_only, new_only, all] } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageStudySession" } } }
   /language/vocab/{id}:
     parameters: [{ $ref: "#/components/parameters/ID" }]
     put:
@@ -851,7 +1068,7 @@ paths:
               type: object
               required: [outcome]
               properties:
-                outcome: { type: string, enum: [known, fuzzy, forgot] }
+                outcome: { type: string, enum: [known, fuzzy, forgot, mastered] }
       responses:
         "200":
           description: OK
@@ -1694,9 +1911,150 @@ components:
       properties:
         profile: { $ref: "#/components/schemas/LanguageProfile" }
         metrics: { $ref: "#/components/schemas/LanguageMetrics" }
+    LanguageVocabBookBrief:
+      type: object
+      required: [id, name, cover_color]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        cover_color: { type: string }
+    LanguageVocabBook:
+      type: object
+      required: [id, language_code, name, description, source_type, catalog_code, cover_color, daily_goal, tags, total_count, new_count, learning_count, familiar_count, mastered_count, due_count, progress_pct, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        language_code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        source_type: { type: string }
+        catalog_code: { type: string }
+        cover_color: { type: string }
+        daily_goal: { type: integer }
+        tags: { type: array, items: { type: string } }
+        total_count: { type: integer }
+        new_count: { type: integer }
+        learning_count: { type: integer }
+        familiar_count: { type: integer }
+        mastered_count: { type: integer }
+        due_count: { type: integer }
+        progress_pct: { type: number }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    LanguageVocabBookInput:
+      type: object
+      required: [language_code, name]
+      properties:
+        language_code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        cover_color: { type: string }
+        daily_goal: { type: integer }
+        tags: { type: array, items: { type: string } }
+    LanguageVocabBookUpdateInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        cover_color: { type: string }
+        daily_goal: { type: integer }
+        tags: { type: array, items: { type: string } }
+    LanguageCatalogBook:
+      type: object
+      required: [code, language_code, name, category, level, description, cover_color, word_count, default_tags, sample_terms, subscribed, user_book_id]
+      properties:
+        code: { type: string }
+        language_code: { type: string }
+        name: { type: string }
+        category: { type: string }
+        level: { type: string }
+        description: { type: string }
+        cover_color: { type: string }
+        word_count: { type: integer }
+        default_tags: { type: array, items: { type: string } }
+        sample_terms: { type: array, items: { type: string } }
+        subscribed: { type: boolean }
+        user_book_id: { type: integer, format: int64, nullable: true }
+    LanguageDatasetPreset:
+      type: object
+      required: [code, language_code, repo_name, repo_url, license, book_name, category, description, source_url, format, default_limit, default_tags]
+      properties:
+        code: { type: string }
+        language_code: { type: string }
+        repo_name: { type: string }
+        repo_url: { type: string }
+        license: { type: string }
+        book_name: { type: string }
+        category: { type: string }
+        description: { type: string }
+        source_url: { type: string }
+        format: { type: string }
+        default_limit: { type: integer }
+        default_tags: { type: array, items: { type: string } }
+    LanguageTagSummary:
+      type: object
+      required: [tag, count]
+      properties:
+        tag: { type: string }
+        count: { type: integer }
+    LanguageParsedVocabRow:
+      type: object
+      required: [term, meaning]
+      properties:
+        term: { type: string }
+        phonetic: { type: string }
+        part_of_speech: { type: string }
+        meaning: { type: string }
+        example: { type: string }
+        topic: { type: string }
+        tags: { type: array, items: { type: string } }
+    LanguageImportInput:
+      type: object
+      required: [language_code]
+      properties:
+        language_code: { type: string }
+        book_id: { type: integer, format: int64 }
+        book_name: { type: string }
+        default_tags: { type: array, items: { type: string } }
+        format: { type: string }
+        raw_text: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/LanguageParsedVocabRow" } }
+        offset: { type: integer }
+        limit: { type: integer }
+    LanguageRemoteImportInput:
+      type: object
+      required: [language_code, source_url]
+      properties:
+        language_code: { type: string }
+        source_url: { type: string }
+        book_id: { type: integer, format: int64 }
+        book_name: { type: string }
+        default_tags: { type: array, items: { type: string } }
+        offset: { type: integer }
+        limit: { type: integer }
+    LanguageImportResult:
+      type: object
+      required: [created_count, merged_count, skipped_count, total_processed, book]
+      properties:
+        created_count: { type: integer }
+        merged_count: { type: integer }
+        skipped_count: { type: integer }
+        total_processed: { type: integer }
+        book: { $ref: "#/components/schemas/LanguageVocabBook", nullable: true }
+    LanguageStudySession:
+      type: object
+      required: [mode, limit, due_total, new_total, total_in_scope, book, items]
+      properties:
+        mode: { type: string }
+        limit: { type: integer }
+        due_total: { type: integer }
+        new_total: { type: integer }
+        total_in_scope: { type: integer }
+        book: { $ref: "#/components/schemas/LanguageVocabBook", nullable: true }
+        items: { type: array, items: { $ref: "#/components/schemas/LanguageVocabItem" } }
     LanguageVocabItem:
       type: object
-      required: [id, language_code, term, phonetic, part_of_speech, meaning, example, topic, status, proficiency, review_count, due, last_reviewed_at, next_review_at, created_at, updated_at]
+      required: [id, language_code, term, phonetic, part_of_speech, meaning, example, topic, tags, books, status, proficiency, review_count, due, last_reviewed_at, next_review_at, created_at, updated_at]
       properties:
         id: { type: integer, format: int64 }
         language_code: { type: string }
@@ -1706,6 +2064,8 @@ components:
         meaning: { type: string }
         example: { type: string }
         topic: { type: string }
+        tags: { type: array, items: { type: string } }
+        books: { type: array, items: { $ref: "#/components/schemas/LanguageVocabBookBrief" } }
         status: { type: string, enum: [new, learning, familiar, mastered] }
         proficiency: { type: number }
         review_count: { type: integer }
@@ -1725,6 +2085,8 @@ components:
         meaning: { type: string }
         example: { type: string }
         topic: { type: string }
+        tags: { type: array, items: { type: string } }
+        book_ids: { type: array, items: { type: integer, format: int64 } }
         status: { type: string, enum: [new, learning, familiar, mastered] }
         proficiency: { type: number }
     LanguageVocabPageResponse:

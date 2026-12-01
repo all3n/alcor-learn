@@ -35,6 +35,14 @@ func TestUpDownRoundTrip(t *testing.T) {
 	assert.True(t, db.Migrator().HasColumn("knowledge_points", "images_json"))
 	assert.True(t, db.Migrator().HasColumn("ai_artifacts", "plan_settings_json"))
 	assert.True(t, db.Migrator().HasTable("language_speech_preferences"))
+	assert.True(t, db.Migrator().HasTable("language_vocab_books"))
+	assert.True(t, db.Migrator().HasTable("language_vocab_book_items"))
+	assert.True(t, db.Migrator().HasTable("language_vocab_item_tags"))
+	require.NoError(t, m.Down())
+	assert.False(t, db.Migrator().HasTable("language_vocab_books"))
+	assert.False(t, db.Migrator().HasTable("language_vocab_book_items"))
+	assert.False(t, db.Migrator().HasTable("language_vocab_item_tags"))
+	assert.True(t, db.Migrator().HasTable("language_speech_preferences"))
 	require.NoError(t, m.Down())
 	assert.False(t, db.Migrator().HasTable("language_speech_preferences"))
 	require.NoError(t, m.Down())
@@ -113,10 +121,38 @@ func TestSpeechMigrationKeepsLanguageData(t *testing.T) {
 	for range 2 {
 		require.NoError(t, m.Up())
 		require.True(t, db.Migrator().HasTable("language_speech_preferences"))
-		require.NoError(t, m.Down())
+		require.NoError(t, m.DownTo("20261201_0007_targeted_ai_plans"))
 		require.True(t, db.Migrator().HasTable("language_profiles"))
 		require.True(t, db.Migrator().HasTable("language_vocab_items"))
 		require.False(t, db.Migrator().HasTable("language_speech_preferences"))
+	}
+	require.NoError(t, m.Up())
+}
+
+func TestVocabBooksMigrationKeepsLanguageData(t *testing.T) {
+	db, err := database.Open(config.DatabaseConfig{Driver: "sqlite", DSN: ":memory:", LogLevel: "silent"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close(db) })
+	m := migration.New(db)
+	require.NoError(t, m.UpTo("20261201_0008_language_speech"))
+	now := time.Now()
+	require.NoError(t, db.Table("language_vocab_items").Create(map[string]any{
+		"id": 77, "user_id": 42, "language_code": "en", "term": "resilient", "meaning": "有韧性的",
+		"topic": "架构", "status": "mastered", "proficiency": 90, "review_count": 3,
+		"created_at": now, "updated_at": now,
+	}).Error)
+	for range 2 {
+		require.NoError(t, m.Up())
+		require.True(t, db.Migrator().HasTable("language_vocab_books"))
+		require.True(t, db.Migrator().HasTable("language_vocab_book_items"))
+		require.True(t, db.Migrator().HasTable("language_vocab_item_tags"))
+		require.NoError(t, m.DownTo("20261201_0008_language_speech"))
+		require.False(t, db.Migrator().HasTable("language_vocab_books"))
+		require.False(t, db.Migrator().HasTable("language_vocab_book_items"))
+		require.False(t, db.Migrator().HasTable("language_vocab_item_tags"))
+		var term string
+		require.NoError(t, db.Table("language_vocab_items").Where("id = ?", 77).Select("term").Scan(&term).Error)
+		require.Equal(t, "resilient", term)
 	}
 	require.NoError(t, m.Up())
 }
