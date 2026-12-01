@@ -58,12 +58,12 @@ export function PronunciationProvider({ code, children }: { code: string; childr
   return <PronunciationContext.Provider value={{ play, ready, state }}>
     <Card className="pronunciation-panel" title={<Space><SoundOutlined />发音与听读 · {code}</Space>} extra={<Button onClick={() => { void providers.refetch(); void preference.refetch() }}>刷新渠道</Button>}>
       <div className="pronunciation-fields">
-        <label>发音渠道<Select aria-label="发音渠道" value={providerID} onChange={(provider) => update({ provider, voice: '', locale: code })}
+        <label>发音渠道<Select aria-label="发音渠道" disabled={save.isPending} value={providerID} onChange={(provider) => update({ provider, voice: '', locale: code })}
           options={(providers.data || [{ id: 'browser', label: '浏览器语音', available: true }]).map((item) => ({ value: item.id, label: `${item.label}${item.available ? '' : '（不可用）'}`, disabled: browserOnly && item.id !== 'browser' }))} /></label>
-        <label>语言 / 音色<Select aria-label="语言与音色" placeholder="等待可用音色" value={chosen ? JSON.stringify([chosen.name, chosen.locale]) : undefined}
+        <label>语言 / 音色<Select aria-label="语言与音色" disabled={save.isPending} placeholder="等待可用音色" value={chosen ? JSON.stringify([chosen.name, chosen.locale]) : undefined}
           options={choices.map((voice) => ({ value: JSON.stringify([voice.name, voice.locale]), label: `${voice.label} · ${voice.locale}` }))}
           onChange={(value) => { const [voice, locale] = JSON.parse(value); update({ voice, locale }) }} /></label>
-        <label>语速 · {effective.rate.toFixed(1)}×<Slider aria-label="发音语速" min={0.5} max={2} step={0.1} value={effective.rate} onChange={(rate) => update({ rate })} /></label>
+        <label>语速 · {effective.rate.toFixed(1)}×<Slider aria-label="发音语速" disabled={save.isPending} min={0.5} max={2} step={0.1} value={effective.rate} onChange={(rate) => update({ rate })} /></label>
       </div>
       {browserOnly && <Alert type="info" showIcon title="当前为只读视角，仅可使用设备语音试听，不能保存设置或请求云端合成。" />}
       {providerID === 'browser' ? <Typography.Paragraph type="secondary">音色由当前浏览器和系统提供，可能需要联网。无匹配音色时请安装对应语言的系统音色，或切换渠道。</Typography.Paragraph>
@@ -77,7 +77,8 @@ export function PronunciationProvider({ code, children }: { code: string; childr
         <Button icon={<StopOutlined />} disabled={state.status !== 'loading' && state.status !== 'playing'} onClick={() => player.stop()}>停止</Button>
         <Button disabled={!canWrite || !ready} loading={save.isPending} onClick={() => save.mutate()}>保存本语言设置</Button>
       </Flex>
-      <div role="status" aria-live="polite">{state.status === 'loading' ? '正在准备发音…' : state.status === 'playing' ? '正在播放，点击词句可重新播放' : state.status === 'error' ? state.error : save.isSuccess ? '本语言设置已保存' : '点击单词、例句或试听开始播放'}</div>
+      {sample.length > 0 && !validateSpeechText(sample) && <Alert type="warning" title="试听文本需为 1–500 个字符，且最多 2000 UTF-8 字节；不会自动截断。" />}
+      <div role="status" aria-live="polite">{state.status === 'loading' ? '正在准备发音…' : state.status === 'playing' ? '正在播放，点击词句可重新播放' : state.status === 'error' ? state.error : save.isSuccess && !draft ? '本语言设置已保存' : '点击单词、例句或试听开始播放'}</div>
     </Card>
     {children}
   </PronunciationContext.Provider>

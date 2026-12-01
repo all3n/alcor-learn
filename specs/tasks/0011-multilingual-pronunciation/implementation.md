@@ -18,3 +18,13 @@
 - 只读视角显式提示只允许设备语音试听，无云请求/保存；云渠道在点击前显示文本发送说明，不自动切换云服务。
 - UI 文件命名为 `pronunciation-controls.tsx`，避免与纯控制器同 basename 造成模块解析歧义。
 - 聚焦前端测试、类型检查与生产前端构建通过；浏览器接入未恢复，实际音频与视觉验收留有限制。
+- 检查点 2 已提交：`d4b7cdf feat(language): add pronunciation playback and preferences`。
+
+## 检查点 3
+
+- README 增加渠道差异、配置、音色/语速、只读权限、文本外发、扩展边界和验证限制说明；任务六份 Markdown 与索引同步为 verified。
+- 补充 app HTTP 集成：真实 localhost fixture 接收 Google/有道请求，独立临时 SQLite 文件执行迁移、两种语言保存不同渠道/语速、返回原始音频，再关闭数据库和服务、重新启动后读取持久设置。
+- 验收中完善超长/纯空白试听文本提示，保存期间锁定设置编辑，避免保存返回覆盖新修改。
+- 完整 `make test`、`make build VERSION=test-multilingual-speech`、speech race、HTTP 集成 race 均通过。
+- 独立内嵌前端服务在 18146 启动，临时配置不含云密钥，初始化英语/俄语示例词句。HTTP 验证页面、登录、云渠道不可用和两种语速保存通过；保留此实例供用户设备试听。
+- 本次无需沉淀：没有新增需要跨任务记录的排障结论，任务内设计和配置说明已完整归档。
