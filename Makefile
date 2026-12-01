@@ -16,6 +16,7 @@ test: gen
 	pnpm -C web test:knowledge
 	pnpm -C web test:study-plan
 	pnpm -C web test:pronunciation
+	pnpm -C web test:vocab-books
 
 build: clean
 	pnpm -C web install --frozen-lockfile

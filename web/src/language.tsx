@@ -5,16 +5,20 @@ import {
   Modal, Pagination, Popconfirm, Progress, Row, Select, Slider, Space, Statistic, Table, Tabs, Tag, Typography,
 } from 'antd'
 import {
-  BookOutlined, CheckCircleOutlined, ClockCircleOutlined, DeleteOutlined, EditOutlined,
-  GlobalOutlined, PlusOutlined, QuestionCircleOutlined, SettingOutlined, ThunderboltOutlined,
+  BookOutlined, CheckCircleOutlined, ClockCircleOutlined, DeleteOutlined, DisconnectOutlined,
+  EditOutlined, FolderAddOutlined, GlobalOutlined, PlayCircleOutlined, PlusOutlined,
+  QuestionCircleOutlined, SettingOutlined, TagsOutlined, ThunderboltOutlined,
 } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
-import dayjs from 'dayjs'
 import {
-  api, ApiError, type LanguageGrammarTopic, type LanguageSummary, type LanguageVocabItem,
+  api, ApiError, type LanguageGrammarTopic, type LanguageSummary, type LanguageVocabBook,
+  type LanguageVocabItem, type VocabReviewOutcome, type VocabStudyMode,
 } from './api/client'
 import { useAuth } from './auth'
 import { PronunciationProvider, PronunciationButton } from './pronunciation-controls'
+import { normalizeTagsInput } from './vocab-book'
+import { VocabFlashcardPanel } from './vocab-flashcard'
+import { VocabBookFormModal, VocabBooksShelf, VocabCatalogAndImportModal } from './vocab-shelf'
 
 const { Title, Paragraph, Text } = Typography
 
@@ -63,19 +67,37 @@ function LanguageWorkspace() {
   const queryClient = useQueryClient()
 
   const [selectedCode, setSelectedCode] = useState<string>('')
+  const [selectedBookId, setSelectedBookId] = useState<number>()
+  const [selectedTag, setSelectedTag] = useState<string>()
   const [vocabPage, setVocabPage] = useState(1)
   const [vocabStatus, setVocabStatus] = useState<string>()
   const [vocabKeyword, setVocabKeyword] = useState<string>('')
   const [dueOnly, setDueOnly] = useState(false)
+  const [selectedVocabIds, setSelectedVocabIds] = useState<number[]>([])
   const [grammarCategory, setGrammarCategory] = useState<string>()
 
+  // Flashcard study state
+  const [studyScope, setStudyScope] = useState<{ open: boolean; bookId?: number; tag?: string; nonce: number }>({
+    open: false,
+    nonce: 0,
+  })
+  const [studyMode, setStudyMode] = useState<VocabStudyMode>('due_and_new')
+
+  // Modals
   const [profileModal, setProfileModal] = useState<{ open: boolean; creating?: boolean }>({ open: false })
   const [vocabModal, setVocabModal] = useState<{ open: boolean; editing?: LanguageVocabItem }>({ open: false })
   const [grammarModal, setGrammarModal] = useState<{ open: boolean; editing?: LanguageGrammarTopic }>({ open: false })
+  const [bookModal, setBookModal] = useState<{ open: boolean; editing?: LanguageVocabBook }>({ open: false })
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [batchBookModalOpen, setBatchBookModalOpen] = useState(false)
+  const [batchTagModalOpen, setBatchTagModalOpen] = useState(false)
+  const [subscribingCode, setSubscribingCode] = useState<string>()
 
   const [profileForm] = Form.useForm()
   const [vocabForm] = Form.useForm()
   const [grammarForm] = Form.useForm()
+  const [batchBookForm] = Form.useForm()
+  const [batchTagForm] = Form.useForm()
 
   const overview = useQuery({
     queryKey: ['language-overview', activeUser?.id],
@@ -96,11 +118,37 @@ function LanguageWorkspace() {
     [overview.data, selectedCode],
   )
 
+  const wordbooks = useQuery({
+    queryKey: ['language-wordbooks', activeUser?.id, selectedCode],
+    queryFn: () => api.languageWordbooks(selectedCode),
+    enabled: Boolean(selectedCode),
+  })
+
+  const catalogBooks = useQuery({
+    queryKey: ['language-catalog-books', activeUser?.id, selectedCode],
+    queryFn: () => api.languageCatalogBooks(selectedCode),
+    enabled: Boolean(selectedCode) && libraryOpen,
+  })
+
+  const datasetPresets = useQuery({
+    queryKey: ['language-dataset-presets', selectedCode],
+    queryFn: () => api.languageDatasetPresets(selectedCode),
+    enabled: Boolean(selectedCode) && libraryOpen,
+  })
+
+  const tagsSummary = useQuery({
+    queryKey: ['language-tags', activeUser?.id, selectedCode],
+    queryFn: () => api.languageTags(selectedCode),
+    enabled: Boolean(selectedCode),
+  })
+
   const vocabList = useQuery({
-    queryKey: ['language-vocab', activeUser?.id, selectedCode, vocabPage, vocabStatus, vocabKeyword, dueOnly],
+    queryKey: ['language-vocab', activeUser?.id, selectedCode, selectedBookId, selectedTag, vocabPage, vocabStatus, vocabKeyword, dueOnly],
     queryFn: () =>
       api.languageVocab({
         language_code: selectedCode,
+        book_id: selectedBookId,
+        tag: selectedTag,
         page: vocabPage,
         page_size: 10,
         status: vocabStatus,
@@ -108,6 +156,18 @@ function LanguageWorkspace() {
         due_only: dueOnly || undefined,
       }),
     enabled: Boolean(selectedCode),
+  })
+
+  const studySession = useQuery({
+    queryKey: ['language-study-session', activeUser?.id, selectedCode, studyScope.bookId, studyScope.tag, studyMode, studyScope.nonce],
+    queryFn: () =>
+      api.languageStudySession({
+        language_code: selectedCode,
+        book_id: studyScope.bookId,
+        tag: studyScope.tag,
+        mode: studyMode,
+      }),
+    enabled: Boolean(selectedCode) && studyScope.open,
   })
 
   const grammarList = useQuery({
@@ -122,8 +182,21 @@ function LanguageWorkspace() {
 
   const refreshAll = () => {
     queryClient.invalidateQueries({ queryKey: ['language-overview'] })
+    queryClient.invalidateQueries({ queryKey: ['language-wordbooks'] })
+    queryClient.invalidateQueries({ queryKey: ['language-catalog-books'] })
+    queryClient.invalidateQueries({ queryKey: ['language-tags'] })
     queryClient.invalidateQueries({ queryKey: ['language-vocab'] })
     queryClient.invalidateQueries({ queryKey: ['language-grammar'] })
+  }
+
+  const switchLanguage = (code: string) => {
+    setSelectedCode(code)
+    setSelectedBookId(undefined)
+    setSelectedTag(undefined)
+    setSelectedVocabIds([])
+    setVocabPage(1)
+    setGrammarCategory(undefined)
+    setStudyScope({ open: false, nonce: 0 })
   }
 
   const applyTpl = useMutation({
@@ -131,11 +204,119 @@ function LanguageWorkspace() {
     onSuccess: (sum, tpl) => {
       const label = tpl === 'ru_foundation' ? '俄语 (发音/六格变格/动词变位/核心词汇)' : tpl === 'en_kid' ? '少儿英语 (自然拼读/核心语法/词汇)' : '成人英语 (职场架构/外刊论文词汇/高阶语法)'
       message.success(`已导入 ${label} 课程包与衡量基线`)
-      setSelectedCode(sum.profile.language_code)
+      switchLanguage(sum.profile.language_code)
       refreshAll()
     },
     onError: (e) => message.error(errorText(e)),
   })
+
+  const subscribeCatalog = useMutation({
+    mutationFn: (code: string) => {
+      setSubscribingCode(code)
+      return api.subscribeLanguageCatalogBook(code)
+    },
+    onSuccess: (book) => {
+      message.success(`已加入单词本《${book.name}》（共 ${book.total_count} 词）`)
+      setSelectedBookId(book.id)
+      setVocabPage(1)
+      refreshAll()
+    },
+    onError: (e) => message.error(errorText(e)),
+    onSettled: () => setSubscribingCode(undefined),
+  })
+
+  const saveBook = useMutation({
+    mutationFn: (values: Record<string, unknown>) =>
+      bookModal.editing
+        ? api.updateLanguageWordbook(bookModal.editing.id, values)
+        : api.createLanguageWordbook({ ...values, language_code: selectedCode }),
+    onSuccess: (book) => {
+      message.success(`单词本《${book.name}》已保存`)
+      setBookModal({ open: false })
+      setSelectedBookId(book.id)
+      refreshAll()
+    },
+    onError: (e) => message.error(errorText(e)),
+  })
+
+  const deleteBook = async (bookId: number) => {
+    try {
+      await api.deleteLanguageWordbook(bookId)
+      message.success('已从书架移除该单词本（已背词条与熟练度保留在总词库）')
+      if (selectedBookId === bookId) setSelectedBookId(undefined)
+      refreshAll()
+    } catch (e) {
+      message.error(errorText(e))
+    }
+  }
+
+  const onImportFinished = (res: { created_count: number; merged_count: number; skipped_count: number; book: LanguageVocabBook | null }) => {
+    const bookTip = res.book ? `至《${res.book.name}》` : ''
+    message.success(`成功导入词表${bookTip}：新增 ${res.created_count} 词，合并已有 ${res.merged_count} 词`)
+    if (res.book) {
+      setSelectedBookId(res.book.id)
+    }
+    setVocabPage(1)
+    setLibraryOpen(false)
+    refreshAll()
+  }
+
+  const importFileMutation = useMutation({
+    mutationFn: (fd: FormData) => api.importLanguageVocabFile(fd),
+    onSuccess: onImportFinished,
+    onError: (e) => message.error(errorText(e)),
+  })
+
+  const importRemoteMutation = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.importLanguageVocabRemote(body),
+    onSuccess: onImportFinished,
+    onError: (e) => message.error(errorText(e)),
+  })
+
+  const importPasteMutation = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.importLanguageVocab(body),
+    onSuccess: onImportFinished,
+    onError: (e) => message.error(errorText(e)),
+  })
+
+  const batchAddToBook = useMutation({
+    mutationFn: (bookId: number) => api.addLanguageWordbookItems(bookId, selectedVocabIds),
+    onSuccess: (book) => {
+      message.success(`已将 ${selectedVocabIds.length} 个单词加入《${book.name}》`)
+      setBatchBookModalOpen(false)
+      setSelectedVocabIds([])
+      refreshAll()
+    },
+    onError: (e) => message.error(errorText(e)),
+  })
+
+  const batchTagsMutation = useMutation({
+    mutationFn: (values: { add_tags?: string[]; remove_tags?: string[] }) =>
+      api.batchLanguageVocabTags({
+        vocab_ids: selectedVocabIds,
+        add_tags: normalizeTagsInput(values.add_tags || []),
+        remove_tags: normalizeTagsInput(values.remove_tags || []),
+      }),
+    onSuccess: (res) => {
+      message.success(`已批量更新 ${res.updated_count} 个单词的标签`)
+      setBatchTagModalOpen(false)
+      batchTagForm.resetFields()
+      setSelectedVocabIds([])
+      refreshAll()
+    },
+    onError: (e) => message.error(errorText(e)),
+  })
+
+  const removeFromCurrentBook = async (vocabId: number) => {
+    if (!selectedBookId) return
+    try {
+      await api.removeLanguageWordbookItem(selectedBookId, vocabId)
+      message.success('已移出当前单词本')
+      refreshAll()
+    } catch (e) {
+      message.error(errorText(e))
+    }
+  }
 
   const saveProfile = useMutation({
     mutationFn: (values: Record<string, unknown>) =>
@@ -145,17 +326,24 @@ function LanguageWorkspace() {
     onSuccess: (sum) => {
       message.success('语种档案与能力指标已更新')
       setProfileModal({ open: false })
-      setSelectedCode(sum.profile.language_code)
+      switchLanguage(sum.profile.language_code)
       refreshAll()
     },
     onError: (e) => message.error(errorText(e)),
   })
 
   const saveVocab = useMutation({
-    mutationFn: (values: Record<string, unknown>) =>
-      vocabModal.editing
-        ? api.updateLanguageVocab(vocabModal.editing.id, { ...values, language_code: selectedCode })
-        : api.createLanguageVocab({ ...values, language_code: selectedCode }),
+    mutationFn: (values: Record<string, unknown>) => {
+      const payload = {
+        ...values,
+        language_code: selectedCode,
+        tags: normalizeTagsInput((values.tags as string[]) || []),
+        book_ids: (values.book_ids as number[]) || [],
+      }
+      return vocabModal.editing
+        ? api.updateLanguageVocab(vocabModal.editing.id, payload)
+        : api.createLanguageVocab(payload)
+    },
     onSuccess: () => {
       message.success('单词已保存')
       setVocabModal({ open: false })
@@ -166,10 +354,10 @@ function LanguageWorkspace() {
   })
 
   const reviewVocab = useMutation({
-    mutationFn: ({ id, outcome }: { id: number; outcome: 'known' | 'fuzzy' | 'forgot' }) =>
+    mutationFn: ({ id, outcome }: { id: number; outcome: VocabReviewOutcome }) =>
       api.reviewLanguageVocab(id, outcome),
     onSuccess: (updated) => {
-      message.success(`已记录复习：${updated.term} → ${vocabStatusMeta[updated.status]?.label || updated.status}`)
+      message.success(`已记录：${updated.term} → ${vocabStatusMeta[updated.status]?.label || updated.status}`)
       refreshAll()
     },
     onError: (e) => message.error(errorText(e)),
@@ -179,6 +367,7 @@ function LanguageWorkspace() {
     try {
       await api.deleteLanguageVocab(id)
       message.success('已删除单词')
+      setSelectedVocabIds((prev) => prev.filter((item) => item !== id))
       refreshAll()
     } catch (e) {
       message.error(errorText(e))
@@ -273,6 +462,29 @@ function LanguageWorkspace() {
     return Array.from(set)
   }, [grammarList.data])
 
+  const allTagNames = useMemo(
+    () => (tagsSummary.data || []).map((t) => t.tag),
+    [tagsSummary.data],
+  )
+
+  const selectedBook = useMemo(
+    () => (wordbooks.data || []).find((b) => b.id === selectedBookId),
+    [wordbooks.data, selectedBookId],
+  )
+
+  const studyScopeTitle = useMemo(() => {
+    if (studyScope.bookId) {
+      const found = (wordbooks.data || []).find((b) => b.id === studyScope.bookId)
+      if (found) return `《${found.name}》${studyScope.tag ? ` · 标签 #${studyScope.tag}` : ''}`
+    }
+    if (studyScope.tag) return `标签 #${studyScope.tag}`
+    return `${currentSummary?.profile.language_name || ''} 全部词库`
+  }, [studyScope, wordbooks.data, currentSummary])
+
+  const anyModalOpen =
+    profileModal.open || vocabModal.open || grammarModal.open ||
+    bookModal.open || libraryOpen || batchBookModalOpen || batchTagModalOpen
+
   const openEditProfile = (creating = false) => {
     setProfileModal({ open: true, creating })
     if (creating) {
@@ -294,10 +506,19 @@ function LanguageWorkspace() {
     }
   }
 
+  const startFlashcardStudy = (bookId?: number, tag?: string) => {
+    setStudyScope((prev) => ({
+      open: true,
+      bookId: bookId ?? selectedBookId,
+      tag: tag ?? selectedTag,
+      nonce: prev.nonce + 1,
+    }))
+  }
+
   return <>
     <PageTitle
       title={`多语种学习与能力衡量 · ${activeUser?.display_name || activeUser?.username || ''}`}
-      description="围绕词汇量（基线 + 词本掌握）、语法专题掌握度、听说读写四维能力与 CEFR 等级量化英语、俄语等语言习得进展。"
+      description="围绕单词本（四六级·托福·雅思·工作·俄语词频库与自定义词本）、多标签、闪卡复习与语法听说读写六维指标量化语言习得进展。"
       action={canWrite && (
         <Space wrap>
           <Button icon={<ThunderboltOutlined />} loading={applyTpl.isPending} onClick={() => applyTpl.mutate(activeUser?.learner_stage && activeUser.learner_stage !== 'adult' ? 'en_kid' : 'en_adult')}>
@@ -317,7 +538,7 @@ function LanguageWorkspace() {
       <section className="panel" style={{ textAlign: 'center', padding: '48px 24px' }}>
         <GlobalOutlined style={{ fontSize: 42, color: '#0f766e', marginBottom: 12 }} />
         <Title level={4}>尚未开启语言学习档案</Title>
-        <Paragraph type="secondary">您可以一键导入英语（少儿或成人）或俄语（西里尔字母发音、名词六格变格、动词变位与高频词）内置体系，开始量化跟踪词汇量与语法掌握度。</Paragraph>
+        <Paragraph type="secondary">您可以一键导入英语（少儿或成人）或俄语基础体系，随后订阅四级、六级、托福、雅思、工作英语词书或导入开源大词库。</Paragraph>
         {canWrite && (
           <Space wrap style={{ marginTop: 12 }}>
             <Button type="primary" onClick={() => applyTpl.mutate('en_adult')}>开启成人英语 (English)</Button>
@@ -333,7 +554,7 @@ function LanguageWorkspace() {
         <Flex justify="space-between" align="center" wrap="wrap" gap={12} style={{ marginBottom: 16 }}>
           <Tabs
             activeKey={selectedCode}
-            onChange={(code) => { setSelectedCode(code); setVocabPage(1); setGrammarCategory(undefined) }}
+            onChange={switchLanguage}
             items={(overview.data || []).map((item) => ({
               key: item.profile.language_code,
               label: (
@@ -367,7 +588,7 @@ function LanguageWorkspace() {
             precision={1}
           />
           <Statistic
-            title="词本掌握 / 待复习生词"
+            title="词库掌握 / 待复习生词"
             value={currentSummary.metrics.mastered_vocab_count}
             suffix={`/ ${currentSummary.metrics.tracked_vocab_total} (待复习 ${currentSummary.metrics.due_vocab_count})`}
             prefix={<BookOutlined />}
@@ -434,55 +655,176 @@ function LanguageWorkspace() {
           </Col>
         </Row>
 
-        {/* Vocabulary Bank & Grammar Matrix Tabs */}
+        {/* Vocabulary Books, Flashcards & Grammar Matrix Tabs */}
         <section className="panel table-panel">
           <Tabs
             items={[
               {
                 key: 'vocab',
-                label: `单词本与间隔复习 (${currentSummary.metrics.tracked_vocab_total})`,
-                children: (
+                label: `单词本与间隔背词 (${currentSummary.metrics.tracked_vocab_total})`,
+                children: studyScope.open ? (
+                  <VocabFlashcardPanel
+                    languageCode={selectedCode}
+                    scopeTitle={studyScopeTitle}
+                    mode={studyMode}
+                    onModeChange={setStudyMode}
+                    items={studySession.data?.items || []}
+                    dueTotal={studySession.data?.due_total || 0}
+                    newTotal={studySession.data?.new_total || 0}
+                    totalInScope={studySession.data?.total_in_scope || 0}
+                    loading={studySession.isLoading || studySession.isFetching}
+                    canWrite={canWrite}
+                    modalOpen={anyModalOpen}
+                    onReview={(id, outcome) => api.reviewLanguageVocab(id, outcome).then((res) => { refreshAll(); return res })}
+                    onReloadSession={() => setStudyScope((prev) => ({ ...prev, nonce: prev.nonce + 1 }))}
+                    onExit={() => setStudyScope((prev) => ({ ...prev, open: false }))}
+                  />
+                ) : (
                   <>
+                    <VocabBooksShelf
+                      books={wordbooks.data || []}
+                      totalVocab={currentSummary.metrics.tracked_vocab_total}
+                      masteredVocab={currentSummary.metrics.mastered_vocab_count}
+                      dueVocab={currentSummary.metrics.due_vocab_count}
+                      selectedBookId={selectedBookId}
+                      canWrite={canWrite}
+                      onSelectBook={(bookId) => {
+                        setSelectedBookId(bookId)
+                        setSelectedVocabIds([])
+                        setVocabPage(1)
+                      }}
+                      onStartStudy={(bookId) => startFlashcardStudy(bookId, selectedTag)}
+                      onOpenLibrary={() => setLibraryOpen(true)}
+                      onCreateBook={() => setBookModal({ open: true })}
+                      onEditBook={(book) => setBookModal({ open: true, editing: book })}
+                      onDeleteBook={deleteBook}
+                    />
+
+                    {/* Custom Tags Quick Filter Bar */}
+                    {(tagsSummary.data || []).length > 0 && (
+                      <div className="vocab-tags-bar">
+                        <Space size={6} wrap align="center">
+                          <Text type="secondary"><TagsOutlined /> 自定义标签：</Text>
+                          <Tag.CheckableTag
+                            checked={!selectedTag}
+                            onChange={() => { setSelectedTag(undefined); setVocabPage(1) }}
+                          >
+                            全部
+                          </Tag.CheckableTag>
+                          {(tagsSummary.data || []).map((item) => (
+                            <Tag.CheckableTag
+                              key={item.tag}
+                              checked={selectedTag === item.tag}
+                              onChange={(checked) => {
+                                setSelectedTag(checked ? item.tag : undefined)
+                                setVocabPage(1)
+                              }}
+                            >
+                              #{item.tag} ({item.count})
+                            </Tag.CheckableTag>
+                          ))}
+                          {selectedTag && (
+                            <Button
+                              size="small"
+                              type="link"
+                              icon={<PlayCircleOutlined />}
+                              onClick={() => startFlashcardStudy(selectedBookId, selectedTag)}
+                            >
+                              背 #{selectedTag} 标签词
+                            </Button>
+                          )}
+                        </Space>
+                      </div>
+                    )}
+
+                    {/* Filter & Batch Action Toolbar */}
                     <Flex justify="space-between" align="center" wrap="wrap" gap={12} style={{ marginBottom: 16 }}>
                       <Space wrap>
+                        {selectedBook && (
+                          <Tag
+                            color={selectedBook.cover_color || 'blue'}
+                            closable
+                            onClose={() => { setSelectedBookId(undefined); setVocabPage(1) }}
+                          >
+                            当前词本：{selectedBook.name}
+                          </Tag>
+                        )}
                         <Input.Search
                           allowClear
                           placeholder="搜索单词、释义或例句"
                           onSearch={(v) => { setVocabPage(1); setVocabKeyword(v) }}
-                          style={{ width: 240 }}
+                          style={{ width: 230 }}
                         />
                         <Select
                           allowClear
                           placeholder="掌握状态"
                           value={vocabStatus}
                           onChange={(v) => { setVocabPage(1); setVocabStatus(v) }}
-                          style={{ width: 130 }}
+                          style={{ width: 125 }}
                           options={Object.entries(vocabStatusMeta).map(([k, v]) => ({ value: k, label: v.label }))}
                         />
                         <Checkbox checked={dueOnly} onChange={(e) => { setVocabPage(1); setDueOnly(e.target.checked) }}>
-                          仅看待复习 ({currentSummary.metrics.due_vocab_count})
+                          仅看待复习
                         </Checkbox>
                       </Space>
                       {canWrite && (
-                        <Button
-                          type="primary"
-                          icon={<PlusOutlined />}
-                          onClick={() => {
-                            setVocabModal({ open: true })
-                            vocabForm.resetFields()
-                            vocabForm.setFieldsValue({ status: 'new' })
-                          }}
-                        >
-                          录入新单词
-                        </Button>
+                        <Space wrap>
+                          {selectedVocabIds.length > 0 && (
+                            <>
+                              <Button
+                                icon={<FolderAddOutlined />}
+                                disabled={!(wordbooks.data || []).length}
+                                onClick={() => {
+                                  batchBookForm.resetFields()
+                                  setBatchBookModalOpen(true)
+                                }}
+                              >
+                                批量加入单词本 ({selectedVocabIds.length})
+                              </Button>
+                              <Button
+                                icon={<TagsOutlined />}
+                                onClick={() => {
+                                  batchTagForm.resetFields()
+                                  setBatchTagModalOpen(true)
+                                }}
+                              >
+                                批量打标签 ({selectedVocabIds.length})
+                              </Button>
+                            </>
+                          )}
+                          <Button
+                            type="primary"
+                            icon={<PlusOutlined />}
+                            onClick={() => {
+                              setVocabModal({ open: true })
+                              vocabForm.resetFields()
+                              vocabForm.setFieldsValue({
+                                status: 'new',
+                                tags: selectedTag ? [selectedTag] : [],
+                                book_ids: selectedBookId ? [selectedBookId] : [],
+                              })
+                            }}
+                          >
+                            录入新单词
+                          </Button>
+                        </Space>
                       )}
                     </Flex>
+
                     <Table<LanguageVocabItem>
                       rowKey="id"
                       loading={vocabList.isLoading}
                       dataSource={vocabList.data?.items || []}
                       pagination={false}
-                      scroll={{ x: 860 }}
+                      scroll={{ x: 940 }}
+                      rowSelection={
+                        canWrite
+                          ? {
+                              selectedRowKeys: selectedVocabIds,
+                              onChange: (keys) => setSelectedVocabIds(keys.map(Number)),
+                            }
+                          : undefined
+                      }
                       columns={[
                         {
                           title: '单词 / 发音重音',
@@ -490,7 +832,9 @@ function LanguageWorkspace() {
                           width: 220,
                           render: (v, row) => (
                             <div>
-                              <strong style={{ fontSize: 16 }}>{v}</strong>{' '}
+                              <strong style={{ fontSize: 16 }}>
+                                <span lang={selectedCode}>{v}</span>
+                              </strong>{' '}
                               <PronunciationButton text={row.term} label={`朗读 ${row.term}`} />
                               {row.phonetic && <Text type="secondary">{row.phonetic}</Text>}
                               {row.part_of_speech && <Tag style={{ marginLeft: 6 }}>{row.part_of_speech}</Tag>}
@@ -498,19 +842,39 @@ function LanguageWorkspace() {
                           ),
                         },
                         {
-                          title: '释义与双语例句',
+                          title: '释义 · 单词本与自定义标签',
                           dataIndex: 'meaning',
                           render: (v, row) => (
                             <div>
-                              <div><strong>{v}</strong> {row.topic ? <Tag color="cyan">{row.topic}</Tag> : null}</div>
-                              {row.example && <small className="table-subline">{row.example} <PronunciationButton text={row.example} label="朗读例句" /></small>}
+                              <div>
+                                <strong>{v}</strong>
+                              </div>
+                              <Space size={4} wrap style={{ marginTop: 4 }}>
+                                {row.books?.map((b) => (
+                                  <Tag key={`b-${b.id}`} color={b.cover_color || 'cyan'} style={{ fontSize: 11 }}>
+                                    {b.name}
+                                  </Tag>
+                                ))}
+                                {row.tags?.map((tg) => (
+                                  <Tag key={`t-${tg}`} style={{ fontSize: 11 }}>#{tg}</Tag>
+                                ))}
+                                {row.topic && !row.tags?.includes(row.topic) && (
+                                  <Tag color="default" style={{ fontSize: 11 }}>{row.topic}</Tag>
+                                )}
+                              </Space>
+                              {row.example && (
+                                <small className="table-subline" style={{ marginTop: 4 }}>
+                                  <span lang={selectedCode}>{row.example}</span>{' '}
+                                  <PronunciationButton text={row.example} label={`朗读例句 ${row.term}`} />
+                                </small>
+                              )}
                             </div>
                           ),
                         },
                         {
                           title: '熟练度',
                           dataIndex: 'status',
-                          width: 140,
+                          width: 135,
                           render: (st, row) => (
                             <div>
                               <Tag color={vocabStatusMeta[st]?.color}>{vocabStatusMeta[st]?.label || st}</Tag>
@@ -520,9 +884,9 @@ function LanguageWorkspace() {
                         },
                         ...(canWrite ? [{
                           title: '打卡复习 / 操作',
-                          width: 250,
+                          width: 295,
                           render: (_: unknown, row: LanguageVocabItem) => (
-                            <Space size={4}>
+                            <Space size={4} wrap>
                               <Button size="small" type="primary" ghost icon={<CheckCircleOutlined />} onClick={() => reviewVocab.mutate({ id: row.id, outcome: 'known' })}>
                                 认识
                               </Button>
@@ -532,9 +896,48 @@ function LanguageWorkspace() {
                               <Button size="small" danger ghost onClick={() => reviewVocab.mutate({ id: row.id, outcome: 'forgot' })}>
                                 忘记
                               </Button>
-                              <Button size="small" type="text" icon={<EditOutlined />} onClick={() => { setVocabModal({ open: true, editing: row }); vocabForm.setFieldsValue(row) }} />
-                              <Popconfirm title="删除该单词？" onConfirm={() => deleteVocab(row.id)}>
-                                <Button size="small" danger type="text" icon={<DeleteOutlined />} />
+                              {row.status !== 'mastered' && (
+                                <Button
+                                  size="small"
+                                  title="直接标为已掌握"
+                                  aria-label={`标熟斩词 ${row.term}`}
+                                  onClick={() => reviewVocab.mutate({ id: row.id, outcome: 'mastered' })}
+                                >
+                                  斩
+                                </Button>
+                              )}
+                              <Button
+                                size="small"
+                                type="text"
+                                icon={<EditOutlined />}
+                                aria-label={`编辑单词 ${row.term}`}
+                                onClick={() => {
+                                  setVocabModal({ open: true, editing: row })
+                                  vocabForm.setFieldsValue({
+                                    ...row,
+                                    tags: row.tags || [],
+                                    book_ids: (row.books || []).map((b) => b.id),
+                                  })
+                                }}
+                              />
+                              {selectedBookId && (
+                                <Popconfirm title="仅从当前单词本移出该词？" onConfirm={() => removeFromCurrentBook(row.id)}>
+                                  <Button
+                                    size="small"
+                                    type="text"
+                                    icon={<DisconnectOutlined />}
+                                    aria-label={`移出当前单词本 ${row.term}`}
+                                  />
+                                </Popconfirm>
+                              )}
+                              <Popconfirm title="从总词库彻底删除该单词？" onConfirm={() => deleteVocab(row.id)}>
+                                <Button
+                                  size="small"
+                                  danger
+                                  type="text"
+                                  icon={<DeleteOutlined />}
+                                  aria-label={`删除单词 ${row.term}`}
+                                />
                               </Popconfirm>
                             </Space>
                           ),
@@ -590,9 +993,21 @@ function LanguageWorkspace() {
                           title={<Space><Tag color="geekblue">{item.category}</Tag><span>{item.title}</span></Space>}
                           extra={canWrite && (
                             <Space size={2}>
-                              <Button size="small" type="text" icon={<EditOutlined />} onClick={() => { setGrammarModal({ open: true, editing: item }); grammarForm.setFieldsValue(item) }} />
+                              <Button
+                                size="small"
+                                type="text"
+                                icon={<EditOutlined />}
+                                aria-label={`编辑语法专题 ${item.title}`}
+                                onClick={() => { setGrammarModal({ open: true, editing: item }); grammarForm.setFieldsValue(item) }}
+                              />
                               <Popconfirm title="删除该语法专题？" onConfirm={() => deleteGrammar(item.id)}>
-                                <Button size="small" danger type="text" icon={<DeleteOutlined />} />
+                                <Button
+                                  size="small"
+                                  danger
+                                  type="text"
+                                  icon={<DeleteOutlined />}
+                                  aria-label={`删除语法专题 ${item.title}`}
+                                />
                               </Popconfirm>
                             </Space>
                           )}
@@ -635,6 +1050,79 @@ function LanguageWorkspace() {
       </PronunciationProvider>
     )}
 
+    {/* Wordbook Library & Dataset Import Center Modal */}
+    <VocabCatalogAndImportModal
+      open={libraryOpen}
+      languageCode={selectedCode}
+      catalogBooks={catalogBooks.data || []}
+      datasetPresets={datasetPresets.data || []}
+      userBooks={wordbooks.data || []}
+      existingTags={allTagNames}
+      subscribingCode={subscribingCode}
+      importingFile={importFileMutation.isPending}
+      importingRemote={importRemoteMutation.isPending}
+      importingPaste={importPasteMutation.isPending}
+      onClose={() => setLibraryOpen(false)}
+      onSubscribeCatalog={(code) => subscribeCatalog.mutate(code)}
+      onUploadFile={(fd) => importFileMutation.mutate(fd)}
+      onImportRemote={(body) => importRemoteMutation.mutate(body)}
+      onImportPaste={(body) => importPasteMutation.mutate(body)}
+    />
+
+    {/* Create / Edit Custom Wordbook Modal */}
+    <VocabBookFormModal
+      open={bookModal.open}
+      editing={bookModal.editing}
+      existingTags={allTagNames}
+      loading={saveBook.isPending}
+      onCancel={() => setBookModal({ open: false })}
+      onSubmit={(values) => saveBook.mutate(values)}
+    />
+
+    {/* Batch Add to Wordbook Modal */}
+    <Modal
+      title={`将已选 ${selectedVocabIds.length} 个单词加入单词本`}
+      open={batchBookModalOpen}
+      onCancel={() => setBatchBookModalOpen(false)}
+      onOk={() => batchBookForm.submit()}
+      confirmLoading={batchAddToBook.isPending}
+    >
+      <Form form={batchBookForm} layout="vertical" onFinish={(v) => batchAddToBook.mutate(v.book_id)}>
+        <Form.Item name="book_id" label="目标单词本" rules={[{ required: true, message: '请选择目标单词本' }]}>
+          <Select
+            placeholder="选择一个单词本"
+            options={(wordbooks.data || []).map((b) => ({ value: b.id, label: `${b.name} (${b.total_count} 词)` }))}
+          />
+        </Form.Item>
+      </Form>
+    </Modal>
+
+    {/* Batch Add / Remove Custom Tags Modal */}
+    <Modal
+      title={`批量管理已选 ${selectedVocabIds.length} 个单词的标签`}
+      open={batchTagModalOpen}
+      onCancel={() => setBatchTagModalOpen(false)}
+      onOk={() => batchTagForm.submit()}
+      confirmLoading={batchTagsMutation.isPending}
+    >
+      <Form form={batchTagForm} layout="vertical" onFinish={(v) => batchTagsMutation.mutate(v)}>
+        <Form.Item name="add_tags" label="追加自定义标签">
+          <Select
+            mode="tags"
+            placeholder="输入新标签或选择已有标签（如：高频、易混词、工作）"
+            options={allTagNames.map((t) => ({ value: t, label: t }))}
+          />
+        </Form.Item>
+        <Form.Item name="remove_tags" label="移除标签（可选）">
+          <Select
+            mode="tags"
+            placeholder="选择要从所选单词上移除的标签"
+            options={allTagNames.map((t) => ({ value: t, label: t }))}
+          />
+        </Form.Item>
+      </Form>
+    </Modal>
+
     {/* Language Profile & Metrics Modal */}
     <Modal
       title={profileModal.creating ? '新增学习语种档案' : `配置 ${currentSummary?.profile.language_name || ''} 衡量指标与目标`}
@@ -672,12 +1160,12 @@ function LanguageWorkspace() {
         <Row gutter={12}>
           <Col span={12}>
             <Form.Item name="base_vocab_size" label="已有基础词汇量基数" tooltip="词本之外已经掌握的基础词汇量">
-              <InputNumber min={0} max={200000} style={{ width: '100%' }} addonAfter="词" />
+              <InputNumber min={0} max={200000} style={{ width: '100%' }} suffix="词" />
             </Form.Item>
           </Col>
           <Col span={12}>
             <Form.Item name="target_vocab_size" label="目标总词汇量">
-              <InputNumber min={50} max={200000} style={{ width: '100%' }} addonAfter="词" />
+              <InputNumber min={50} max={200000} style={{ width: '100%' }} suffix="词" />
             </Form.Item>
           </Col>
         </Row>
@@ -721,8 +1209,29 @@ function LanguageWorkspace() {
         <Form.Item name="meaning" label="核心释义与格位/变位提示" rules={[{ required: true }]}>
           <Input placeholder="中文释义及关键搭配" />
         </Form.Item>
-        <Form.Item name="example" label="双语例句">
-          <Input.TextArea rows={2} placeholder="包含该单词的典型例句" />
+        <Row gutter={12}>
+          <Col span={12}>
+            <Form.Item name="book_ids" label="所属单词本（可多选）">
+              <Select
+                mode="multiple"
+                allowClear
+                placeholder="选择加入的单词本"
+                options={(wordbooks.data || []).map((b) => ({ value: b.id, label: b.name }))}
+              />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item name="tags" label="自定义标签（回车添加）">
+              <Select
+                mode="tags"
+                placeholder="如：四级、工作、易错词"
+                options={allTagNames.map((t) => ({ value: t, label: t }))}
+              />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Form.Item name="example" label="双语例句或变格/变位参考">
+          <Input.TextArea rows={2} placeholder="包含该单词的典型例句或变形提示" />
         </Form.Item>
       </Form>
     </Modal>

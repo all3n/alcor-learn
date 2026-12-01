@@ -67,3 +67,21 @@ body { margin: 0; min-width: 320px; }
 .pronunciation-actions textarea { flex: 1 1 240px; }
 .pronunciation-panel [role="status"] { color: #475569; font-size: 13px; }
 @media (max-width: 700px) { .pronunciation-fields { grid-template-columns: 1fr; } }
+.vocab-shelf { margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid #e6ecee; }
+.vocab-book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 12px; }
+.vocab-book-card { padding: 14px 16px; border: 1px solid #e2e8ec; border-left: 4px solid #0f766e; border-radius: 8px; background: #fbfcfd; transition: border-color .16s, background-color .16s, box-shadow .16s; }
+.vocab-book-card:hover { background: #fff; box-shadow: 0 2px 10px rgba(15, 23, 42, .05); }
+.vocab-book-card.active { background: #f2fbf8; border-color: #0f766e; box-shadow: 0 0 0 1px rgba(15, 118, 110, .18); }
+.vocab-book-select { appearance: none; border: 0; background: transparent; padding: 0; margin: 0; text-align: left; cursor: pointer; flex: 1 1 auto; color: inherit; font: inherit; }
+.vocab-book-select small, .vocab-book-card small { display: block; color: #64748b; font-size: 12px; margin-top: 3px; }
+.vocab-tags-bar { margin-bottom: 14px; padding: 10px 14px; border-radius: 8px; background: #f8fafb; border: 1px solid #e8eef0; }
+.vocab-flashcard-wrap { max-width: 820px; margin: 0 auto; }
+.vocab-flashcard-card { border-radius: 12px; border-color: #dbe6e4; background: linear-gradient(180deg, #fcfffe 0%, #ffffff 100%); }
+.vocab-flashcard-stage { text-align: center; padding: 18px 12px 10px; }
+.vocab-flashcard-head { margin-bottom: 24px; }
+.vocab-flashcard-hidden { padding: 28px 16px; border-radius: 10px; background: #f7faf9; border: 1px dashed #cbd9d5; }
+.vocab-flashcard-answer { padding: 20px 18px; border-radius: 10px; background: #f8fbfa; border: 1px solid #e1ece8; }
+.vocab-flashcard-meaning { font-size: 19px; line-height: 1.6; color: #123b3a; margin-bottom: 12px; }
+.vocab-flashcard-example { max-width: 640px; margin: 0 auto; padding: 10px 14px; border-radius: 8px; background: #fff; border: 1px solid #e5ecea; color: #334155; font-size: 14px; line-height: 1.65; }
+.vocab-flashcard-actions { margin-top: 22px; padding-top: 16px; border-top: 1px solid #e4eeea; }
+@media (max-width: 700px) { .vocab-book-grid { grid-template-columns: 1fr; } .vocab-flashcard-meaning { font-size: 17px; } }

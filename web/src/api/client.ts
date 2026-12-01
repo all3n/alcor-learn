@@ -25,7 +25,16 @@ export type LanguageProfile = Schema['LanguageProfile']
 export type LanguageMetrics = Schema['LanguageMetrics']
 export type LanguageSummary = Schema['LanguageSummary']
 export type LanguageVocabItem = Schema['LanguageVocabItem']
+export type LanguageVocabBook = Schema['LanguageVocabBook']
+export type LanguageVocabBookBrief = Schema['LanguageVocabBookBrief']
+export type LanguageCatalogBook = Schema['LanguageCatalogBook']
+export type LanguageDatasetPreset = Schema['LanguageDatasetPreset']
+export type LanguageTagSummary = Schema['LanguageTagSummary']
+export type LanguageImportResult = Schema['LanguageImportResult']
+export type LanguageStudySession = Schema['LanguageStudySession']
 export type LanguageGrammarTopic = Schema['LanguageGrammarTopic']
+export type VocabReviewOutcome = 'known' | 'fuzzy' | 'forgot' | 'mastered'
+export type VocabStudyMode = 'due_and_new' | 'due_only' | 'new_only' | 'all'
 
 export type Page<T> = { items: T[]; total: number; page: number; page_size: number }
 
@@ -81,10 +90,11 @@ export async function request<T>(
 ): Promise<T> {
   const token = tokenStore.get()
   const actAs = options.skipActAs ? null : actAsStore.get()
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
   const response = await fetch(`${API_ROOT}${path}${queryString(options.query)}`, {
     ...options,
     headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(actAs ? { 'X-Act-As-User': String(actAs) } : {}),
       ...options.headers,
@@ -173,13 +183,43 @@ export const api = {
     request<void>(`/language/profiles/${encodeURIComponent(code)}`, { method: 'DELETE' }),
   applyLanguageTemplate: (template: 'en_kid' | 'en_adult' | 'ru_foundation') =>
     request<LanguageSummary>('/language/templates/apply', { method: 'POST', body: JSON.stringify({ template }) }),
+  languageCatalogBooks: (languageCode?: string) =>
+    request<LanguageCatalogBook[]>('/language/wordbooks/catalog', { query: { language_code: languageCode } }),
+  subscribeLanguageCatalogBook: (catalogCode: string) =>
+    request<LanguageVocabBook>('/language/wordbooks/subscribe', { method: 'POST', body: JSON.stringify({ catalog_code: catalogCode }) }),
+  languageDatasetPresets: (languageCode?: string) =>
+    request<LanguageDatasetPreset[]>('/language/datasets/presets', { query: { language_code: languageCode } }),
+  languageWordbooks: (languageCode?: string) =>
+    request<LanguageVocabBook[]>('/language/wordbooks', { query: { language_code: languageCode } }),
+  createLanguageWordbook: (body: Record<string, unknown>) =>
+    request<LanguageVocabBook>('/language/wordbooks', { method: 'POST', body: JSON.stringify(body) }),
+  updateLanguageWordbook: (id: number, body: Record<string, unknown>) =>
+    request<LanguageVocabBook>(`/language/wordbooks/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteLanguageWordbook: (id: number) =>
+    request<void>(`/language/wordbooks/${id}`, { method: 'DELETE' }),
+  addLanguageWordbookItems: (bookId: number, vocabIds: number[]) =>
+    request<LanguageVocabBook>(`/language/wordbooks/${bookId}/items`, { method: 'POST', body: JSON.stringify({ vocab_ids: vocabIds }) }),
+  removeLanguageWordbookItem: (bookId: number, vocabId: number) =>
+    request<void>(`/language/wordbooks/${bookId}/items/${vocabId}`, { method: 'DELETE' }),
+  languageTags: (languageCode?: string) =>
+    request<LanguageTagSummary[]>('/language/tags', { query: { language_code: languageCode } }),
+  batchLanguageVocabTags: (body: { vocab_ids: number[]; add_tags?: string[]; remove_tags?: string[] }) =>
+    request<{ updated_count: number }>('/language/vocab/tags/batch', { method: 'POST', body: JSON.stringify(body) }),
+  importLanguageVocab: (body: Record<string, unknown>) =>
+    request<LanguageImportResult>('/language/vocab/import', { method: 'POST', body: JSON.stringify(body) }),
+  importLanguageVocabFile: (formData: FormData) =>
+    request<LanguageImportResult>('/language/vocab/import-file', { method: 'POST', body: formData }),
+  importLanguageVocabRemote: (body: Record<string, unknown>) =>
+    request<LanguageImportResult>('/language/vocab/import-remote', { method: 'POST', body: JSON.stringify(body) }),
+  languageStudySession: (query: { language_code: string; book_id?: number; tag?: string; mode?: VocabStudyMode; limit?: number }) =>
+    request<LanguageStudySession>('/language/study-session', { query }),
   languageVocab: (query: Record<string, unknown> = {}) =>
     request<Page<LanguageVocabItem>>('/language/vocab', { query }),
   createLanguageVocab: (body: Record<string, unknown>) =>
     request<LanguageVocabItem>('/language/vocab', { method: 'POST', body: JSON.stringify(body) }),
   updateLanguageVocab: (id: number, body: Record<string, unknown>) =>
     request<LanguageVocabItem>(`/language/vocab/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  reviewLanguageVocab: (id: number, outcome: 'known' | 'fuzzy' | 'forgot') =>
+  reviewLanguageVocab: (id: number, outcome: VocabReviewOutcome) =>
     request<LanguageVocabItem>(`/language/vocab/${id}/review`, { method: 'POST', body: JSON.stringify({ outcome }) }),
   deleteLanguageVocab: (id: number) =>
     request<void>(`/language/vocab/${id}`, { method: 'DELETE' }),
