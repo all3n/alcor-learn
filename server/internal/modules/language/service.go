@@ -90,6 +90,13 @@ func WithDatasetFetcher(f DatasetFetcher) ServiceOption {
 	}
 }
 
+// WithVendorDir configures the root directory holding locally shallow-cloned datasets (data/vendor).
+func WithVendorDir(dir string) ServiceOption {
+	return func(s *service) {
+		s.vendor = NewVendorStore(dir)
+	}
+}
+
 // Service is the language learning use-case API.
 type Service interface {
 	Overview(ctx context.Context, userID uint64) ([]LanguageSummaryDTO, error)
@@ -101,6 +108,7 @@ type Service interface {
 	ListCatalogBooks(ctx context.Context, userID uint64, languageCode string) ([]CatalogBookDTO, error)
 	SubscribeCatalogBook(ctx context.Context, userID uint64, catalogCode string) (*VocabBookDTO, error)
 	ListDatasetPresets(ctx context.Context, languageCode string) ([]DatasetPresetDTO, error)
+	ListVendorDatasets(ctx context.Context, languageCode string) ([]VendorCatalogDTO, error)
 	ListWordbooks(ctx context.Context, userID uint64, languageCode string) ([]VocabBookDTO, error)
 	CreateWordbook(ctx context.Context, userID uint64, in VocabBookInput) (*VocabBookDTO, error)
 	UpdateWordbook(ctx context.Context, userID, id uint64, in VocabBookUpdateInput) (*VocabBookDTO, error)
@@ -119,6 +127,7 @@ type Service interface {
 	ImportVocab(ctx context.Context, userID uint64, in ImportVocabInput) (*ImportResultDTO, error)
 	ImportVocabFile(ctx context.Context, userID uint64, in ImportFileInput) (*ImportResultDTO, error)
 	ImportVocabRemote(ctx context.Context, userID uint64, in ImportRemoteInput) (*ImportResultDTO, error)
+	ImportVocabVendor(ctx context.Context, userID uint64, in ImportVendorInput) (*ImportResultDTO, error)
 	BuildStudySession(ctx context.Context, userID uint64, q StudySessionQuery) (*StudySessionDTO, error)
 
 	// Grammar
@@ -149,6 +158,7 @@ type service struct {
 	repo    Repository
 	tx      database.Transactor
 	fetcher DatasetFetcher
+	vendor  *VendorStore
 	now     func() time.Time
 }
 
@@ -158,6 +168,7 @@ func NewService(repo Repository, tx database.Transactor, opts ...ServiceOption) 
 		repo:    repo,
 		tx:      tx,
 		fetcher: NewSafeDatasetFetcher(nil, 25*time.Second),
+		vendor:  NewVendorStore(""),
 		now:     time.Now,
 	}
 	for _, opt := range opts {

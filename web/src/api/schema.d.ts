@@ -975,6 +975,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/language/datasets/vendor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLanguageVendorDatasets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/language/wordbooks": {
         parameters: {
             query?: never;
@@ -1104,6 +1120,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["importLanguageVocabRemote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/vocab/import-vendor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importLanguageVocabVendor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2254,6 +2286,34 @@ export interface components {
             format: string;
             default_limit: number;
             default_tags: string[];
+        };
+        LanguageVendorFile: {
+            relative_path: string;
+            group: string;
+            title: string;
+            format: string;
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        LanguageVendorCatalog: {
+            repo: string;
+            language_code: string;
+            repo_url: string;
+            license: string;
+            installed: boolean;
+            file_count: number;
+            files: components["schemas"]["LanguageVendorFile"][];
+        };
+        LanguageVendorImportInput: {
+            language_code: string;
+            repo: string;
+            relative_path: string;
+            /** Format: int64 */
+            book_id?: number;
+            book_name?: string;
+            default_tags?: string[];
+            offset?: number;
+            limit?: number;
         };
         LanguageTagSummary: {
             tag: string;
@@ -4483,6 +4543,30 @@ export interface operations {
             };
         };
     };
+    listLanguageVendorDatasets: {
+        parameters: {
+            query?: {
+                language_code?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVendorCatalog"][];
+                    };
+                };
+            };
+        };
+    };
     listLanguageWordbooks: {
         parameters: {
             query?: {
@@ -4760,6 +4844,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LanguageRemoteImportInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageImportResult"];
+                    };
+                };
+            };
+        };
+    };
+    importLanguageVocabVendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageVendorImportInput"];
             };
         };
         responses: {

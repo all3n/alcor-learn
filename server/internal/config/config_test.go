@@ -164,3 +164,27 @@ llm:
 	assert.Equal(t, "openai/gpt-4o-mini", models[2].ID)
 	assert.Equal(t, "deepseek/deepseek-chat", cfg.DefaultModelID())
 }
+
+func TestDatasetsVendorDirConfigAndResolution(t *testing.T) {
+	t.Setenv("ALCOR_SERVER_MODE", "test")
+	cfg, err := Load("")
+	require.NoError(t, err)
+	assert.Equal(t, "data/vendor", cfg.Datasets.VendorDir)
+
+	t.Setenv("ALCOR_DATASETS_VENDOR_DIR", "/tmp/custom-vendor")
+	cfg, err = Load("")
+	require.NoError(t, err)
+	assert.Equal(t, "/tmp/custom-vendor", cfg.Datasets.VendorDir)
+	assert.Equal(t, "/tmp/custom-vendor", ResolveVendorDir(cfg.Datasets.VendorDir))
+
+	// Simulate running from server/ subdirectory when ../data/vendor exists
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "data", "vendor"), 0o755))
+	sub := filepath.Join(root, "server")
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+	origWD, err := os.Getwd()
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(sub))
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+	assert.Equal(t, filepath.Join("..", "data", "vendor"), ResolveVendorDir("data/vendor"))
+}

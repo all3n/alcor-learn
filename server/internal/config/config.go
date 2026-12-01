@@ -38,11 +38,16 @@ type Config struct {
 	Bootstrap  BootstrapConfig              `mapstructure:"bootstrap"`
 	Plugins    PluginsConfig                `mapstructure:"plugins"`
 	Content    ContentConfig                `mapstructure:"content"`
+	Datasets   DatasetsConfig               `mapstructure:"datasets"`
 	Speech     SpeechConfig                 `mapstructure:"speech"`
 	LLM        map[string]any               `mapstructure:"llm"`
 	Providers  map[string]LLMProviderConfig `mapstructure:"-"`
 	LLMDefault string                       `mapstructure:"-"`
 	LLMTimeout time.Duration                `mapstructure:"-"`
+}
+
+type DatasetsConfig struct {
+	VendorDir string `mapstructure:"vendor_dir"`
 }
 
 type SpeechConfig struct {
@@ -266,6 +271,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("content.concurrency", 2)
 	v.SetDefault("content.sync_timeout", 30*time.Second)
 	v.SetDefault("content.lease", 2*time.Minute)
+	v.SetDefault("datasets.vendor_dir", "data/vendor")
 	v.SetDefault("llm", map[string]any{})
 }
 
@@ -637,4 +643,25 @@ func (c *Config) Validate() error {
 		errs = append(errs, errors.New("content timing/concurrency configuration is invalid"))
 	}
 	return errors.Join(errs...)
+}
+
+// ResolveVendorDir returns the effective local vendor directory path.
+// When using the default relative "data/vendor" and running inside a subdirectory
+// such as server/ (e.g. `make dev-server`), it falls back to "../data/vendor" if present.
+func ResolveVendorDir(configured string) string {
+	dir := strings.TrimSpace(configured)
+	if dir == "" {
+		dir = "data/vendor"
+	}
+	cleaned := filepath.Clean(dir)
+	if cleaned == filepath.Clean("data/vendor") {
+		if info, err := os.Stat(cleaned); err == nil && info.IsDir() {
+			return cleaned
+		}
+		parent := filepath.Join("..", cleaned)
+		if info, err := os.Stat(parent); err == nil && info.IsDir() {
+			return parent
+		}
+	}
+	return cleaned
 }

@@ -87,7 +87,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger, opts ...Option) *
 	users := user.NewService(user.NewRepository(db), tx)
 	knowledgeRepo := knowledge.NewRepository(db)
 	know := knowledge.NewService(knowledgeRepo, tx)
-	lang := language.NewService(language.NewRepository(db), tx, language.WithDatasetFetcher(ao.datasetFetcher))
+	lang := language.NewService(language.NewRepository(db), tx, language.WithDatasetFetcher(ao.datasetFetcher), language.WithVendorDir(config.ResolveVendorDir(cfg.Datasets.VendorDir)))
 	learn := learning.NewService(learning.NewRepository(db), know, tx, time.Local)
 	mast := mastery.NewService(mastery.NewRepository(db), know, tx)
 	graph := knowledge.NewGraphService(knowledgeRepo, mast)

@@ -838,6 +838,18 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/LanguageDatasetPreset" } } } }
+  /language/datasets/vendor:
+    get:
+      tags: [language]
+      operationId: listLanguageVendorDatasets
+      parameters:
+        - { name: language_code, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/LanguageVendorCatalog" } } } }
   /language/wordbooks:
     get:
       tags: [language]
@@ -975,6 +987,17 @@ paths:
       tags: [language]
       operationId: importLanguageVocabRemote
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageRemoteImportInput" } } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageImportResult" } } }
+  /language/vocab/import-vendor:
+    post:
+      tags: [language]
+      operationId: importLanguageVocabVendor
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LanguageVendorImportInput" } } } }
       responses:
         "200":
           description: OK
@@ -1991,6 +2014,38 @@ components:
         format: { type: string }
         default_limit: { type: integer }
         default_tags: { type: array, items: { type: string } }
+    LanguageVendorFile:
+      type: object
+      required: [relative_path, group, title, format, size_bytes]
+      properties:
+        relative_path: { type: string }
+        group: { type: string }
+        title: { type: string }
+        format: { type: string }
+        size_bytes: { type: integer, format: int64 }
+    LanguageVendorCatalog:
+      type: object
+      required: [repo, language_code, repo_url, license, installed, file_count, files]
+      properties:
+        repo: { type: string }
+        language_code: { type: string }
+        repo_url: { type: string }
+        license: { type: string }
+        installed: { type: boolean }
+        file_count: { type: integer }
+        files: { type: array, items: { $ref: "#/components/schemas/LanguageVendorFile" } }
+    LanguageVendorImportInput:
+      type: object
+      required: [language_code, repo, relative_path]
+      properties:
+        language_code: { type: string }
+        repo: { type: string }
+        relative_path: { type: string }
+        book_id: { type: integer, format: int64 }
+        book_name: { type: string }
+        default_tags: { type: array, items: { type: string } }
+        offset: { type: integer }
+        limit: { type: integer }
     LanguageTagSummary:
       type: object
       required: [tag, count]

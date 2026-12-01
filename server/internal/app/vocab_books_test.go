@@ -10,6 +10,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -90,6 +92,7 @@ func TestVocabularyBooksDatasetsTagsAndFamilyPermissionsHTTP(t *testing.T) {
 	cfg.Auth.AllowRegister = true
 	cfg.Bootstrap.AdminPassword = "admin-pass-123"
 	cfg.Server.ServeWeb = false
+	cfg.Datasets.VendorDir = t.TempDir()
 
 	xlsxData := makeFixtureXLSX(t)
 	ruTSV := []byte("bare\taccented\ttranslations_en\ttranslations_de\tgender\tpartner\tanimate\tindeclinable\tsg_only\tpl_only\tsg_nom\tsg_gen\tsg_dat\tsg_acc\tsg_inst\tsg_prep\tpl_nom\tpl_gen\n" +
@@ -209,4 +212,96 @@ func TestVocabularyBooksDatasetsTagsAndFamilyPermissionsHTTP(t *testing.T) {
 	forbUpload := doMultipartUpload(t, srv.URL, "/language/vocab/import-file", viewer, child.ID, map[string]string{"language_code": "en"}, "a.txt", []byte("test n.测试\n"))
 	_ = forbUpload.Body.Close()
 	assert.Equal(t, http.StatusForbidden, forbUpload.StatusCode)
+}
+
+func TestLocalVendorDatasetsHTTPAndFamilyPermissions(t *testing.T) {
+	t.Setenv("ALCOR_SERVER_MODE", "test")
+	cfg, err := config.Load("")
+	require.NoError(t, err)
+	cfg.Database.DSN = ":memory:"
+	cfg.Database.LogLevel = "silent"
+	cfg.Auth.AllowRegister = true
+	cfg.Bootstrap.AdminPassword = "admin-pass-123"
+	cfg.Server.ServeWeb = false
+
+	vendorRoot := t.TempDir()
+	cfg.Datasets.VendorDir = vendorRoot
+	enDir := filepath.Join(vendorRoot, "lilinji", "English", "3.四级")
+	ruDir := filepath.Join(vendorRoot, "Badestrand", "russian-dictionary")
+	require.NoError(t, os.MkdirAll(enDir, 0o755))
+	require.NoError(t, os.MkdirAll(ruDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(enDir, "四级核心词.xlsx"), makeFixtureXLSX(t), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(ruDir, "nouns.csv"), []byte("bare\taccented\ttranslations_en\ttranslations_de\tgender\nдом\tдом\thouse\tHaus\tm\n"), 0o644))
+
+	db, err := database.Open(cfg.Database)
+	require.NoError(t, err)
+	require.NoError(t, migration.New(db).Up())
+	a := app.New(cfg, db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(t, a.Bootstrap(context.Background()))
+	srv := httptest.NewServer(a.Handler())
+	t.Cleanup(func() { srv.Close(); _ = database.Close(db) })
+	h := &harness{t: t, srv: srv, db: db}
+
+	register := func(username, password string) string {
+		r := h.do("POST", "/auth/register", "", map[string]string{"username": username, "password": password})
+		require.Equal(t, http.StatusCreated, r.Status, r.Error)
+		return h.login(username, password)
+	}
+	parent := register("vendor_parent", "pass-123456")
+	viewer := register("vendor_viewer", "pass-123456")
+
+	child := decode[struct{ ID uint64 }](t, h.do("POST", "/family/children", parent, map[string]any{
+		"username": "vendor_child", "display_name": "小文", "learner_stage": "middle",
+	}))
+	share := decode[struct{ Token string }](t, h.do("POST", "/family/shares", parent, map[string]any{
+		"target_user_id": child.ID, "permission": "viewer", "relation_label": "爸爸",
+	}))
+	require.Equal(t, http.StatusOK, h.do("POST", "/family/shares/accept", viewer, map[string]any{
+		"token": share.Token, "relation_label": "爸爸",
+	}).Status)
+
+	// 1. Guardian & Viewer can both browse local vendor datasets
+	enResp := h.doActAs("GET", "/language/datasets/vendor?language_code=en", viewer, child.ID, nil)
+	require.Equal(t, http.StatusOK, enResp.Status)
+	enCatalogs := decode[[]language.VendorCatalogDTO](t, enResp)
+	require.Len(t, enCatalogs, 1)
+	assert.True(t, enCatalogs[0].Installed)
+	assert.Equal(t, 1, enCatalogs[0].FileCount)
+	assert.Equal(t, "3.四级/四级核心词.xlsx", enCatalogs[0].Files[0].RelativePath)
+
+	// 2. Guardian imports directly from local vendor (.xlsx & OpenRussian nouns.csv)
+	impEN := h.doActAs("POST", "/language/vocab/import-vendor", parent, child.ID, map[string]any{
+		"language_code": "en",
+		"repo":          "lilinji/English",
+		"relative_path": "3.四级/四级核心词.xlsx",
+		"default_tags":  []string{"四级", "本地Vendor"},
+	})
+	require.Equal(t, http.StatusOK, impEN.Status, impEN.Error)
+	impENData := decode[language.ImportResultDTO](t, impEN)
+	assert.Equal(t, 2, impENData.CreatedCount)
+	require.NotNil(t, impENData.Book)
+	assert.Equal(t, language.BookSourceVendor, impENData.Book.SourceType)
+
+	impRU := h.doActAs("POST", "/language/vocab/import-vendor", parent, child.ID, map[string]any{
+		"language_code": "ru",
+		"repo":          "Badestrand/russian-dictionary",
+		"relative_path": "nouns.csv",
+	})
+	require.Equal(t, http.StatusOK, impRU.Status, impRU.Error)
+	assert.Equal(t, 1, decode[language.ImportResultDTO](t, impRU).CreatedCount)
+
+	// 3. Traversal attempt returns 422
+	badTrav := h.doActAs("POST", "/language/vocab/import-vendor", parent, child.ID, map[string]any{
+		"language_code": "en",
+		"repo":          "lilinji/English",
+		"relative_path": "../Badestrand/russian-dictionary/nouns.csv",
+	})
+	assert.Equal(t, http.StatusUnprocessableEntity, badTrav.Status)
+
+	// 4. Viewer cannot mutate via import-vendor (403)
+	assert.Equal(t, http.StatusForbidden, h.doActAs("POST", "/language/vocab/import-vendor", viewer, child.ID, map[string]any{
+		"language_code": "en",
+		"repo":          "lilinji/English",
+		"relative_path": "3.四级/四级核心词.xlsx",
+	}).Status)
 }

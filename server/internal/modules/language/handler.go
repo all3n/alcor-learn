@@ -36,6 +36,7 @@ func (m *Module) RegisterRoutes(r module.Routes) {
 	g.GET("/wordbooks/catalog", m.listCatalogBooks)
 	g.POST("/wordbooks/subscribe", m.subscribeCatalogBook)
 	g.GET("/datasets/presets", m.listDatasetPresets)
+	g.GET("/datasets/vendor", m.listVendorDatasets)
 	g.GET("/wordbooks", m.listWordbooks)
 	g.POST("/wordbooks", m.createWordbook)
 	g.PUT("/wordbooks/:id", m.updateWordbook)
@@ -49,6 +50,7 @@ func (m *Module) RegisterRoutes(r module.Routes) {
 	g.POST("/vocab/import", m.importVocab)
 	g.POST("/vocab/import-file", m.importVocabFile)
 	g.POST("/vocab/import-remote", m.importVocabRemote)
+	g.POST("/vocab/import-vendor", m.importVocabVendor)
 	g.POST("/vocab/tags/batch", m.batchVocabTags)
 	g.PUT("/vocab/:id", m.updateVocab)
 	g.POST("/vocab/:id/review", m.reviewVocab)
@@ -157,6 +159,15 @@ func (m *Module) subscribeCatalogBook(c *gin.Context) {
 
 func (m *Module) listDatasetPresets(c *gin.Context) {
 	items, err := m.svc.ListDatasetPresets(c.Request.Context(), c.Query("language_code"))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, items)
+}
+
+func (m *Module) listVendorDatasets(c *gin.Context) {
+	items, err := m.svc.ListVendorDatasets(c.Request.Context(), c.Query("language_code"))
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -366,6 +377,20 @@ func (m *Module) importVocabRemote(c *gin.Context) {
 		return
 	}
 	res, err := m.svc.ImportVocabRemote(c.Request.Context(), currentUserID(c), in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, res)
+}
+
+func (m *Module) importVocabVendor(c *gin.Context) {
+	var in ImportVendorInput
+	if err := httpx.BindJSON(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	res, err := m.svc.ImportVocabVendor(c.Request.Context(), currentUserID(c), in)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

@@ -31,6 +31,7 @@ const (
 const (
 	BookSourceBuiltin = "builtin"
 	BookSourceGitHub  = "github"
+	BookSourceVendor  = "vendor"
 	BookSourceFile    = "file"
 	BookSourceCustom  = "custom"
 )
@@ -266,6 +267,26 @@ type DatasetPresetDTO struct {
 	Format       string   `json:"format"`
 	DefaultLimit int      `json:"default_limit"`
 	DefaultTags  []string `json:"default_tags"`
+}
+
+// VendorFileDTO describes one locally cloned dataset file inside data/vendor.
+type VendorFileDTO struct {
+	RelativePath string `json:"relative_path"`
+	Group        string `json:"group"`
+	Title        string `json:"title"`
+	Format       string `json:"format"`
+	SizeBytes    int64  `json:"size_bytes"`
+}
+
+// VendorCatalogDTO describes a registered local vendor repository and its discovered files.
+type VendorCatalogDTO struct {
+	Repo         string          `json:"repo"`
+	LanguageCode string          `json:"language_code"`
+	RepoURL      string          `json:"repo_url"`
+	License      string          `json:"license"`
+	Installed    bool            `json:"installed"`
+	FileCount    int             `json:"file_count"`
+	Files        []VendorFileDTO `json:"files"`
 }
 
 // TagSummaryDTO summarizes a custom tag and how many words carry it.

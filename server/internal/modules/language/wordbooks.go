@@ -74,6 +74,18 @@ type ImportRemoteInput struct {
 	Limit        int      `json:"limit" binding:"min=0,max=10000"`
 }
 
+// ImportVendorInput imports vocabulary entries directly from a locally cloned data/vendor dataset file.
+type ImportVendorInput struct {
+	LanguageCode string   `json:"language_code" binding:"required,max=16"`
+	Repo         string   `json:"repo" binding:"required,max=96"`
+	RelativePath string   `json:"relative_path" binding:"required,max=512"`
+	BookID       *uint64  `json:"book_id"`
+	BookName     string   `json:"book_name" binding:"max=96"`
+	DefaultTags  []string `json:"default_tags"`
+	Offset       int      `json:"offset" binding:"min=0"`
+	Limit        int      `json:"limit" binding:"min=0,max=10000"`
+}
+
 // StudySessionQuery configures a flashcard study queue.
 type StudySessionQuery struct {
 	LanguageCode string `form:"language_code" binding:"required,max=16"`
@@ -220,6 +232,11 @@ func (s *service) ListDatasetPresets(_ context.Context, languageCode string) ([]
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// ListVendorDatasets scans locally shallow-cloned repositories under data/vendor.
+func (s *service) ListVendorDatasets(_ context.Context, languageCode string) ([]VendorCatalogDTO, error) {
+	return s.vendor.ListCatalogs(languageCode), nil
 }
 
 // SubscribeCatalogBook idempotently subscribes a user to an official built-in wordbook.
@@ -583,16 +600,57 @@ func (s *service) ImportVocabFile(ctx context.Context, userID uint64, in ImportF
 }
 
 // ImportVocabRemote fetches and imports a dataset file from github.com/lilinji/English or github.com/Badestrand/russian-dictionary.
+// If the matching file is already present under local data/vendor, it reads from disk directly without any network traffic.
 func (s *service) ImportVocabRemote(ctx context.Context, userID uint64, in ImportRemoteInput) (*ImportResultDTO, error) {
 	code := normalizeCode(in.LanguageCode)
 	if code == "" {
 		return nil, ErrInvalidLanguageCode
 	}
-	canonicalURL, filename, err := NormalizeAllowedDatasetURL(in.SourceURL)
+	canonicalURL, repoKey, repoRelPath, filename, err := ParseAllowedDatasetURL(in.SourceURL)
 	if err != nil {
 		return nil, err
 	}
-	rawBytes, err := s.fetcher.Fetch(ctx, canonicalURL, maxUploadFileBytes)
+	sourceType := BookSourceGitHub
+	catalogRef := canonicalURL
+
+	var rawBytes []byte
+	if s.vendor != nil {
+		if localBytes, _, localErr := s.vendor.ReadVendorFile(repoKey, repoRelPath); localErr == nil {
+			rawBytes = localBytes
+			sourceType = BookSourceVendor
+			catalogRef = repoKey + "/" + repoRelPath
+		}
+	}
+	if rawBytes == nil {
+		rawBytes, err = s.fetcher.Fetch(ctx, canonicalURL, maxUploadFileBytes)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	parsed, err := ParseDatasetBytes(filename, rawBytes, DatasetParseOptions{
+		Offset: in.Offset,
+		Limit:  in.Limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	bookName := strings.TrimSpace(in.BookName)
+	if in.BookID == nil && bookName == "" {
+		ext := filepath.Ext(filename)
+		base := strings.TrimSuffix(filepath.Base(filename), ext)
+		bookName = truncateRunes(strings.TrimSpace(base), 80)
+	}
+	return s.commitDatasetImport(ctx, userID, code, sourceType, catalogRef, in.BookID, bookName, in.DefaultTags, parsed)
+}
+
+// ImportVocabVendor imports a dataset file directly from local data/vendor without external network calls.
+func (s *service) ImportVocabVendor(ctx context.Context, userID uint64, in ImportVendorInput) (*ImportResultDTO, error) {
+	code := normalizeCode(in.LanguageCode)
+	if code == "" {
+		return nil, ErrInvalidLanguageCode
+	}
+	rawBytes, filename, err := s.vendor.ReadVendorFile(in.Repo, in.RelativePath)
 	if err != nil {
 		return nil, err
 	}
@@ -609,7 +667,8 @@ func (s *service) ImportVocabRemote(ctx context.Context, userID uint64, in Impor
 		base := strings.TrimSuffix(filepath.Base(filename), ext)
 		bookName = truncateRunes(strings.TrimSpace(base), 80)
 	}
-	return s.commitDatasetImport(ctx, userID, code, BookSourceGitHub, canonicalURL, in.BookID, bookName, in.DefaultTags, parsed)
+	catalogRef := strings.TrimSpace(in.Repo) + "/" + strings.TrimSpace(in.RelativePath)
+	return s.commitDatasetImport(ctx, userID, code, BookSourceVendor, catalogRef, in.BookID, bookName, in.DefaultTags, parsed)
 }
 
 func (s *service) commitDatasetImport(

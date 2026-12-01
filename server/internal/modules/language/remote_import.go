@@ -118,26 +118,33 @@ func (f *SafeDatasetFetcher) Fetch(ctx context.Context, rawURL string, maxBytes 
 // github.com/lilinji/English or github.com/Badestrand/russian-dictionary and returns the canonical
 // raw.githubusercontent.com HTTPS URL plus base filename.
 func NormalizeAllowedDatasetURL(rawInput string) (string, string, error) {
+	canonical, _, _, filename, err := ParseAllowedDatasetURL(rawInput)
+	return canonical, filename, err
+}
+
+// ParseAllowedDatasetURL validates rawInput against the two allowlisted repositories and returns
+// canonicalURL, repoKey ("lilinji/English" | "Badestrand/russian-dictionary"), repoRelPath, and filename.
+func ParseAllowedDatasetURL(rawInput string) (string, string, string, string, error) {
 	rawInput = strings.TrimSpace(rawInput)
 	if rawInput == "" {
-		return "", "", ErrDisallowedRemoteSource
+		return "", "", "", "", ErrDisallowedRemoteSource
 	}
 	u, err := url.Parse(rawInput)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" {
-		return "", "", ErrDisallowedRemoteSource
+		return "", "", "", "", ErrDisallowedRemoteSource
 	}
 	if u.Port() != "" && u.Port() != "443" {
-		return "", "", ErrDisallowedRemoteSource
+		return "", "", "", "", ErrDisallowedRemoteSource
 	}
 
 	// Reject raw "../" traversal before path cleaning
 	unescapedPath, err := url.PathUnescape(u.Path)
 	if err != nil {
-		return "", "", ErrDisallowedRemoteSource
+		return "", "", "", "", ErrDisallowedRemoteSource
 	}
 	for _, seg := range strings.Split(unescapedPath, "/") {
 		if seg == ".." || seg == "." {
-			return "", "", ErrDisallowedRemoteSource
+			return "", "", "", "", ErrDisallowedRemoteSource
 		}
 	}
 
@@ -151,19 +158,19 @@ func NormalizeAllowedDatasetURL(rawInput string) (string, string, error) {
 	case "github.com":
 		// Expected: /<owner>/<repo>/blob/<ref>/<file...> or /<owner>/<repo>/raw/<ref>/<file...>
 		if len(segs) < 5 || (segs[2] != "blob" && segs[2] != "raw") {
-			return "", "", ErrDisallowedRemoteSource
+			return "", "", "", "", ErrDisallowedRemoteSource
 		}
 		owner, repo, ref = segs[0], segs[1], segs[3]
 		fileSegs = segs[4:]
 	case "raw.githubusercontent.com":
 		// Expected: /<owner>/<repo>/<ref>/<file...>
 		if len(segs) < 4 {
-			return "", "", ErrDisallowedRemoteSource
+			return "", "", "", "", ErrDisallowedRemoteSource
 		}
 		owner, repo, ref = segs[0], segs[1], segs[2]
 		fileSegs = segs[3:]
 	default:
-		return "", "", ErrDisallowedRemoteSource
+		return "", "", "", "", ErrDisallowedRemoteSource
 	}
 
 	filename := fileSegs[len(fileSegs)-1]
@@ -173,19 +180,19 @@ func NormalizeAllowedDatasetURL(rawInput string) (string, string, error) {
 	case strings.EqualFold(owner, "lilinji") && strings.EqualFold(repo, "English"):
 		owner, repo = "lilinji", "English"
 		if ext != ".xlsx" && ext != ".txt" && ext != ".csv" && ext != ".tsv" {
-			return "", "", errs.ErrValidation.WithMessage("lilinji/English 仅支持导入 .xlsx、.txt、.csv 或 .tsv 词书文件")
+			return "", "", "", "", errs.ErrValidation.WithMessage("lilinji/English 仅支持导入 .xlsx、.txt、.csv 或 .tsv 词书文件")
 		}
 	case strings.EqualFold(owner, "Badestrand") && strings.EqualFold(repo, "russian-dictionary"):
 		owner, repo = "Badestrand", "russian-dictionary"
 		if ext != ".csv" && ext != ".tsv" && ext != ".txt" {
-			return "", "", errs.ErrValidation.WithMessage("Badestrand/russian-dictionary 仅支持导入 .csv、.tsv 或 .txt 词典文件")
+			return "", "", "", "", errs.ErrValidation.WithMessage("Badestrand/russian-dictionary 仅支持导入 .csv、.tsv 或 .txt 词典文件")
 		}
 	default:
-		return "", "", ErrDisallowedRemoteSource
+		return "", "", "", "", ErrDisallowedRemoteSource
 	}
 
 	if ref == "" {
-		return "", "", ErrDisallowedRemoteSource
+		return "", "", "", "", ErrDisallowedRemoteSource
 	}
 	encodedSegs := make([]string, 0, 3+len(fileSegs))
 	encodedSegs = append(encodedSegs, url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(ref))
@@ -193,7 +200,9 @@ func NormalizeAllowedDatasetURL(rawInput string) (string, string, error) {
 		encodedSegs = append(encodedSegs, url.PathEscape(s))
 	}
 	canonical := "https://raw.githubusercontent.com/" + strings.Join(encodedSegs, "/")
-	return canonical, filename, nil
+	repoKey := owner + "/" + repo
+	repoRelPath := strings.Join(fileSegs, "/")
+	return canonical, repoKey, repoRelPath, filename, nil
 }
 
 func splitNonEmptySegments(p string) []string {
