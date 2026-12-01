@@ -37,3 +37,10 @@
 ## 执行规则
 
 确认后连续执行三个检查点，每个检查点验证、同步文档、审查精确暂存差异并 commit，再进入下一阶段。保留无关改动，不推送、不部署、不调用真实付费模型。涉及范围外的自动重排/后台调度需另行设计确认。
+
+## 完成记录
+
+- 检查点 1：`b4b5492 feat(ai): support targeted study plan constraints`，AI/迁移/API 聚焦测试通过。
+- 检查点 2：`c428743 feat(web): connect AI plans to knowledge learning`，4 项计划回归和前端构建通过。
+- 检查点 3：全量测试、嵌入式构建、AI race 与独立进程 fixture HTTP 全流程通过；文档提交标题为 `docs(ai): record targeted study plan verification`。
+- 浏览器按约定尝试检查但连接不可用，未执行真实点击/视觉验收；未拓展到自动重排、后台提醒或真实模型效果评估。
