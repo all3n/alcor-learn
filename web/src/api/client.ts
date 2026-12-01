@@ -77,7 +77,7 @@ function queryString(params?: Record<string, unknown>) {
 
 export async function request<T>(
   path: string,
-  options: RequestInit & { query?: Record<string, unknown>; skipActAs?: boolean } = {},
+  options: RequestInit & { query?: Record<string, unknown>; skipActAs?: boolean; responseType?: 'blob' } = {},
 ): Promise<T> {
   const token = tokenStore.get()
   const actAs = options.skipActAs ? null : actAsStore.get()
@@ -91,6 +91,7 @@ export async function request<T>(
     },
   })
   if (response.status === 204) return undefined as T
+  if (response.ok && options.responseType === 'blob') return await response.blob() as T
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) {
     if (response.status === 401) tokenStore.clear()
@@ -100,6 +101,10 @@ export async function request<T>(
 }
 
 export const api = {
+  speechProviders: (code: string) => request<Schema['SpeechProvider'][]>('/speech/providers', { query: { language_code: code } }),
+  speechPreference: (code: string) => request<Schema['SpeechPreference']>(`/speech/preferences/${encodeURIComponent(code)}`),
+  saveSpeechPreference: (code: string, body: Schema['SpeechPreference']) => request<Schema['SpeechPreference']>(`/speech/preferences/${encodeURIComponent(code)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  synthesizeSpeech: (body: Schema['SpeechInput'], signal: AbortSignal) => request<Blob>('/speech/synthesize', { method: 'POST', body: JSON.stringify(body), signal, responseType: 'blob' }),
   aiModels: () => request<Schema['AIModels']>('/ai/models'),
   studyLessons: (pointId: number, page = 1) => request<Page<Schema['StudyLesson']>>('/study/lessons', { query: { point_id: pointId, page, page_size: 6 } }),
   studyLesson: (id: number) => request<Schema['StudyLesson']>(`/study/lessons/${id}`),

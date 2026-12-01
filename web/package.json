@@ -10,6 +10,7 @@
     "test:ai-report": "node --test scripts/test-ai-report.mjs",
     "test:knowledge": "node --test --test-concurrency=1 scripts/test-knowledge-map.mjs scripts/test-knowledge-visual.mjs",
     "test:study-plan": "node --test scripts/test-study-plan.mjs",
+    "test:pronunciation": "node --test scripts/test-pronunciation.mjs",
     "build": "pnpm gen:api && tsc --noEmit && vite build",
     "preview": "vite preview"
   },

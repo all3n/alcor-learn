@@ -20,7 +20,7 @@
 
 ## 检查点 2：播放与设置界面
 
-- 新增 `web/src/pronunciation.ts`、`pronunciation.tsx`、`web/scripts/test-pronunciation.mjs`。
+- 新增 `web/src/pronunciation.ts`、`pronunciation-controls.tsx`、`web/scripts/test-pronunciation.mjs`。UI 文件使用不同 basename，避免 TypeScript 对同名 .ts/.tsx 的模块解析歧义。
 - 修改 `web/src/language.tsx`、`api/client.ts`、`styles.css`、`web/package.json`、`Makefile`。
 - 交付按语言设置、真实音色选择、单词/例句/短文本播放、停止重播和失败切换；只读和无云配置降级。
 - 验证播放控制器取消与过期结果、Object URL 释放、匹配音色、视角隔离及 SSR 控件状态，执行类型检查与前端构建。

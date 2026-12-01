@@ -14,6 +14,7 @@ import {
   api, ApiError, type LanguageGrammarTopic, type LanguageSummary, type LanguageVocabItem,
 } from './api/client'
 import { useAuth } from './auth'
+import { PronunciationProvider, PronunciationButton } from './pronunciation-controls'
 
 const { Title, Paragraph, Text } = Typography
 
@@ -27,6 +28,7 @@ const cefrLevels = [
 ]
 
 const languageOptions = [
+  { value: 'zh', label: '中文 (Chinese)' },
   { value: 'en', label: '英语 (English)' },
   { value: 'ru', label: '俄语 (Русский язык)' },
   { value: 'ja', label: '日语 (日本語)' },
@@ -51,6 +53,11 @@ function PageTitle({ title, description, action }: { title: string; description:
 }
 
 export function LanguageLearningPage() {
+  const { activeUser } = useAuth()
+  return <LanguageWorkspace key={activeUser?.id} />
+}
+
+function LanguageWorkspace() {
   const { activeUser, canWrite } = useAuth()
   const { message } = AntApp.useApp()
   const queryClient = useQueryClient()
@@ -322,7 +329,7 @@ export function LanguageLearningPage() {
     )}
 
     {currentSummary && (
-      <>
+      <PronunciationProvider key={`${activeUser?.id}-${selectedCode}`} code={selectedCode}>
         <Flex justify="space-between" align="center" wrap="wrap" gap={12} style={{ marginBottom: 16 }}>
           <Tabs
             activeKey={selectedCode}
@@ -484,6 +491,7 @@ export function LanguageLearningPage() {
                           render: (v, row) => (
                             <div>
                               <strong style={{ fontSize: 16 }}>{v}</strong>{' '}
+                              <PronunciationButton text={row.term} label={`朗读 ${row.term}`} />
                               {row.phonetic && <Text type="secondary">{row.phonetic}</Text>}
                               {row.part_of_speech && <Tag style={{ marginLeft: 6 }}>{row.part_of_speech}</Tag>}
                             </div>
@@ -495,7 +503,7 @@ export function LanguageLearningPage() {
                           render: (v, row) => (
                             <div>
                               <div><strong>{v}</strong> {row.topic ? <Tag color="cyan">{row.topic}</Tag> : null}</div>
-                              {row.example && <small className="table-subline">{row.example}</small>}
+                              {row.example && <small className="table-subline">{row.example} <PronunciationButton text={row.example} label="朗读例句" /></small>}
                             </div>
                           ),
                         },
@@ -624,7 +632,7 @@ export function LanguageLearningPage() {
             ]}
           />
         </section>
-      </>
+      </PronunciationProvider>
     )}
 
     {/* Language Profile & Metrics Modal */}

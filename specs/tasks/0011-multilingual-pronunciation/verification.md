@@ -16,3 +16,9 @@
 - 前端播放取消、唯一音频、URL 清理、音色加载匹配、只读状态。
 - 全量测试、构建与本地 fixture 独立服务流程。
 - 浏览器可用时执行实际点击和音频验收；真实云服务听感不由 fixture 验证替代。
+
+## 检查点 2
+
+- `pnpm -C web typecheck`、`pnpm -C web build` 通过。构建现有大 chunk 提示仍存在。
+- `pnpm -C web test:pronunciation`：取消与过期合成结果、播放 promise 延迟/拒绝、结束清理、浏览器语种不匹配、旧事件隔离、无自动备用渠道、鉴权二进制请求、SSR 禁用状态、voiceschanged 异步刷新与退订。
+- 2026-12-01 重新检查浏览器：apps/browsers 均为空，browser access host unavailable，Native Computer Use startup failed。无法执行点击、手机视觉与实际音频听感验收；未将模拟测试等同于真实播放。
