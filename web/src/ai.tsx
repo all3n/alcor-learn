@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Card, Checkbox, Empty, Flex, Input, Pagination, Popconfirm, Progress, Select, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, Empty, Flex, Input, Pagination, Popconfirm, Select, Space, Spin, Tag, Typography } from 'antd'
+import { useSearchParams } from 'react-router-dom'
 import { api, type AIArtifact, type AIKind } from './api/client'
 import { useAuth } from './auth'
 import { AIReport } from './ai-report'
+import { AIPlanForm, AIPlanTasks } from './ai-plan'
+import { resolvePlanPoint } from './study-plan'
 
 const kinds: { value: AIKind; label: string }[] = [
   { value: 'personal_report', label: '个人学情诊断报告' },
@@ -21,14 +24,30 @@ function Workspace() {
   const { activeUser, canWrite } = useAuth()
   const { message } = App.useApp()
   const queryClient = useQueryClient()
+  const [params, setParams] = useSearchParams()
   const [model, setModel] = useState<string>()
-  const [kind, setKind] = useState<AIKind>('personal_report')
+  const [kind, setKind] = useState<AIKind>(params.has('point') ? 'study_plan' : 'personal_report')
   const [focus, setFocus] = useState('')
   const [days, setDays] = useState<7 | 14 | 30>(7)
+  const [goal, setGoal] = useState('')
+  const [pointIds, setPointIds] = useState<number[]>([])
+  const [dailyMinutes, setDailyMinutes] = useState(30)
+  const [prefillError, setPrefillError] = useState('')
   const [filter, setFilter] = useState<AIKind>()
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<number>()
   const perspective = activeUser?.id
+  const graph = useQuery({ queryKey: ['graph', perspective, undefined], queryFn: () => api.graph() })
+  const requestedPoint = params.get('point')
+  const requestedLearner = params.get('learner')
+  useEffect(() => {
+    if (requestedPoint === null || !graph.data) return
+    const pointId = resolvePlanPoint(requestedPoint, requestedLearner, perspective, graph.data)
+    setKind('study_plan')
+    setPointIds(pointId ? [pointId] : [])
+    setPrefillError(pointId ? '' : '这个知识点不存在或当前学习者无法访问，请重新选择。')
+    setParams(previous => { const next = new URLSearchParams(previous); next.delete('point'); next.delete('learner'); return next }, { replace: true })
+  }, [requestedPoint, requestedLearner, graph.data, perspective, setParams])
   const models = useQuery({ queryKey: ['ai-models'], queryFn: api.aiModels })
   const context = useQuery({ queryKey: ['ai-context', perspective], queryFn: api.aiContext })
   const history = useQuery({ queryKey: ['ai-history', perspective, filter, page], queryFn: () => api.aiArtifacts({ kind: filter, page }) })
@@ -41,7 +60,7 @@ function Workspace() {
   const fail = (error: Error) => { void message.error(error.message) }
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['ai-history', perspective] })
   const generate = useMutation({
-    mutationFn: () => api.aiGenerate({ kind, model: model || models.data?.default_model, focus, days }),
+    mutationFn: () => api.aiGenerate({ kind, model: model || models.data?.default_model, focus, days, ...(kind === 'study_plan' ? { goal, point_ids: pointIds, daily_minutes: dailyMinutes } : {}) }),
     onSuccess: async (artifact) => {
       queryClient.setQueryData(['ai-artifact', perspective, artifact.id], artifact)
       setFilter(artifact.kind)
@@ -81,10 +100,11 @@ function Workspace() {
   })
   const snapshot = context.data
   const artifact = detail.data
-  const error = models.error || context.error || history.error || detail.error
+  const error = models.error || context.error || history.error || detail.error || graph.error
   return <Space orientation="vertical" size="large" style={{ width: '100%' }}>
     <div className="page-title"><div><Typography.Title level={2}>AI 导师与计划</Typography.Title><Typography.Paragraph>结合当前视角的真实学情，生成诊断、学习计划和专项训练建议。</Typography.Paragraph></div></div>
-    {error && <Alert type="error" showIcon title={error.message} action={<Button onClick={() => { void models.refetch(); void context.refetch(); void history.refetch(); if (selected) void detail.refetch() }}>重试</Button>} />}
+    {error && <Alert type="error" showIcon title={error.message} action={<Button onClick={() => { void models.refetch(); void context.refetch(); void history.refetch(); void graph.refetch(); if (selected) void detail.refetch() }}>重试</Button>} />}
+    {prefillError && <Alert type="warning" title={prefillError} closable onClose={() => setPrefillError('')} />}
     {models.data && !models.data.enabled && <Alert type="info" showIcon title="尚未配置 AI 模型" description="请在服务配置中添加 LLM Provider 和可用模型，重启后即可生成。历史报告仍可查看。" />}
     {!canWrite && <Alert type="info" title="当前为陪伴只读视角，可查看报告和计划。" />}
     <Card title={`${activeUser?.display_name || activeUser?.username || '当前用户'} · 学情摘要`} loading={context.isPending}>
@@ -102,9 +122,10 @@ function Workspace() {
           <Select aria-label="报告类型" value={kind} options={kinds} onChange={setKind} style={{ minWidth: 210 }} disabled={generate.isPending || !canWrite} />
           {kind === 'study_plan' && <Select aria-label="计划天数" value={days} options={[7, 14, 30].map((value) => ({ value, label: `${value} 天` }))} onChange={setDays} disabled={generate.isPending || !canWrite} />}
         </Flex>
-        <Input.TextArea aria-label="关注重点" placeholder="可选：希望重点解决什么问题，例如英语听力、俄语六格或每天 30 分钟的学习安排" value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={512} showCount rows={3} disabled={!canWrite || generate.isPending} />
-        <Typography.Text type="secondary">生成时会把此处学情摘要、近期学习记录及关注重点发送给所选模型服务。AI 建议供学习参考。</Typography.Text>
-        <Button type="primary" loading={generate.isPending} disabled={!canWrite || !models.data?.enabled || !context.data} onClick={() => generate.mutate()}>生成并保存</Button>
+        {kind === 'study_plan' && <AIPlanForm goal={goal} onGoal={setGoal} pointIds={pointIds} onPoints={setPointIds} dailyMinutes={dailyMinutes} onMinutes={setDailyMinutes} graph={graph.data} loading={graph.isPending} disabled={!canWrite || generate.isPending} />}
+        <Input.TextArea aria-label="关注重点" placeholder="可选：补充学习偏好、难点或关注重点，例如希望多用生活实例解释" value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={512} showCount rows={3} disabled={!canWrite || generate.isPending} />
+        <Typography.Text type="secondary">生成时会把学情摘要、学习统计及关注重点发送给所选模型服务；定向计划还会发送所选知识点及有限先修知识的名称和摘要。AI 建议供学习参考。</Typography.Text>
+        <Button type="primary" loading={generate.isPending} disabled={!canWrite || !models.data?.enabled || !context.data || requestedPoint !== null || (kind === 'study_plan' && (dailyMinutes < 5 || dailyMinutes > 240 || (pointIds.length > 0 && (!graph.data || pointIds.some(id => !graph.data.nodes.some(point => point.id === id))))))} onClick={() => generate.mutate()}>生成并保存</Button>
       </Space>
     </Card>
     <Card title="历史报告与学习计划" extra={<Select aria-label="历史类型筛选" allowClear placeholder="全部类型" value={filter} options={kinds} onChange={(value) => { setFilter(value); setPage(1) }} style={{ width: 220 }} />}>
@@ -120,13 +141,7 @@ function Workspace() {
       {artifact && <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
         <Space wrap><Tag>{artifact.model_full_name}</Tag><Tag>{kinds.find((entry) => entry.value === artifact.kind)?.label}</Tag></Space>
         <AIReport content={artifact.content_markdown} />
-        {artifact.plan_items.length > 0 && <>
-          <Progress percent={Math.round(artifact.plan_items.filter((item) => item.done).length / artifact.plan_items.length * 100)} />
-          {artifact.plan_items.map((item, index) => <Flex key={index} wrap gap="small" justify="space-between" align="center">
-            <Checkbox checked={item.done} disabled={!canWrite || update.isPending} onChange={(event) => update.mutate({ artifact, index, done: event.target.checked })}>第 {item.day} 天 · {item.title} · {item.duration_minutes} 分钟</Checkbox>
-            <Button size="small" disabled={!canWrite || Boolean(item.learning_log_id)} loading={update.isPending} onClick={() => update.mutate({ artifact, index, done: true, record: true })}>{item.learning_log_id ? '已记入学习记录' : '完成并记入学习记录'}</Button>
-          </Flex>)}
-        </>}
+        {artifact.plan_items.length > 0 && <AIPlanTasks artifact={artifact} graph={graph.data} canWrite={canWrite} pending={update.isPending} onUpdate={(index, done, record) => update.mutate({ artifact, index, done, record })} />}
       </Space>}
     </Card>}
   </Space>

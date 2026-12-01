@@ -14,6 +14,7 @@ test: gen
 	pnpm -C web typecheck
 	pnpm -C web test:ai-report
 	pnpm -C web test:knowledge
+	pnpm -C web test:study-plan
 
 build: clean
 	pnpm -C web install --frozen-lockfile

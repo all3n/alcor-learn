@@ -7,9 +7,11 @@ import { relationLabels } from './knowledge-map'
 import { KnowledgeImages } from './knowledge-visual'
 import { KnowledgeExplanation } from './knowledge-study'
 import { KnowledgePractice } from './knowledge-practice'
+import { Link } from 'react-router-dom'
+import type { KnowledgeTab } from './study-plan'
 
-export function KnowledgeDetail({ id, graph, onNavigate }: { id: number; graph: Graph; onNavigate: (id: number) => void }) {
-  const { activeUser } = useAuth()
+export function KnowledgeDetail({ id, graph, onNavigate, initialTab = 'read' }: { id: number; graph: Graph; onNavigate: (id: number) => void; initialTab?: KnowledgeTab }) {
+  const { activeUser, canWrite } = useAuth()
   const detail = useQuery({ queryKey: ['knowledge-point', activeUser?.id, id], queryFn: () => api.point(id) })
   if (detail.isPending) return <Spin />
   if (detail.isError) return <Alert type="error" title="知识点读取失败" action={<Button onClick={() => void detail.refetch()}>重试</Button>} />
@@ -19,7 +21,8 @@ export function KnowledgeDetail({ id, graph, onNavigate }: { id: number; graph: 
   return <div className="knowledge-detail">
     <Space wrap><Tag color="cyan">难度 {point.difficulty}/5</Tag><Tag>{node?.mastery == null ? '尚未评估' : `掌握度 ${node.mastery.toFixed(0)}%`}</Tag>{point.tags.map(tag => <Tag key={tag}>{tag}</Tag>)}</Space>
     <Typography.Title level={3}>{point.name}</Typography.Title>
-    <Tabs items={[{ key: 'read', label: '知识与关联', children: <>
+    {canWrite && <Link to={`/ai?point=${id}&learner=${activeUser?.id}`} className="ai-plan-start">围绕这个知识点制定学习计划</Link>}
+    <Tabs defaultActiveKey={initialTab} items={[{ key: 'read', label: '知识与关联', children: <>
     {point.summary && <Typography.Paragraph className="knowledge-summary">{point.summary}</Typography.Paragraph>}
     <AIReport content={point.content || '这个知识点还没有详细正文，可以先浏览关联知识。'} />
     <KnowledgeImages images={point.images} />
