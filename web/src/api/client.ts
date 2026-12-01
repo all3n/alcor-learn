@@ -29,6 +29,8 @@ export type LanguageVocabBook = Schema['LanguageVocabBook']
 export type LanguageVocabBookBrief = Schema['LanguageVocabBookBrief']
 export type LanguageCatalogBook = Schema['LanguageCatalogBook']
 export type LanguageDatasetPreset = Schema['LanguageDatasetPreset']
+export type LanguageVendorFile = Schema['LanguageVendorFile']
+export type LanguageVendorCatalog = Schema['LanguageVendorCatalog']
 export type LanguageTagSummary = Schema['LanguageTagSummary']
 export type LanguageImportResult = Schema['LanguageImportResult']
 export type LanguageStudySession = Schema['LanguageStudySession']
@@ -189,6 +191,8 @@ export const api = {
     request<LanguageVocabBook>('/language/wordbooks/subscribe', { method: 'POST', body: JSON.stringify({ catalog_code: catalogCode }) }),
   languageDatasetPresets: (languageCode?: string) =>
     request<LanguageDatasetPreset[]>('/language/datasets/presets', { query: { language_code: languageCode } }),
+  languageVendorDatasets: (languageCode?: string) =>
+    request<LanguageVendorCatalog[]>('/language/datasets/vendor', { query: { language_code: languageCode } }),
   languageWordbooks: (languageCode?: string) =>
     request<LanguageVocabBook[]>('/language/wordbooks', { query: { language_code: languageCode } }),
   createLanguageWordbook: (body: Record<string, unknown>) =>
@@ -211,6 +215,8 @@ export const api = {
     request<LanguageImportResult>('/language/vocab/import-file', { method: 'POST', body: formData }),
   importLanguageVocabRemote: (body: Record<string, unknown>) =>
     request<LanguageImportResult>('/language/vocab/import-remote', { method: 'POST', body: JSON.stringify(body) }),
+  importLanguageVocabVendor: (body: Record<string, unknown>) =>
+    request<LanguageImportResult>('/language/vocab/import-vendor', { method: 'POST', body: JSON.stringify(body) }),
   languageStudySession: (query: { language_code: string; book_id?: number; tag?: string; mode?: VocabStudyMode; limit?: number }) =>
     request<LanguageStudySession>('/language/study-session', { query }),
   languageVocab: (query: Record<string, unknown> = {}) =>

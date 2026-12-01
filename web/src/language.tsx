@@ -136,6 +136,12 @@ function LanguageWorkspace() {
     enabled: Boolean(selectedCode) && libraryOpen,
   })
 
+  const vendorDatasets = useQuery({
+    queryKey: ['language-vendor-datasets', selectedCode],
+    queryFn: () => api.languageVendorDatasets(selectedCode),
+    enabled: Boolean(selectedCode) && libraryOpen,
+  })
+
   const tagsSummary = useQuery({
     queryKey: ['language-tags', activeUser?.id, selectedCode],
     queryFn: () => api.languageTags(selectedCode),
@@ -269,6 +275,12 @@ function LanguageWorkspace() {
 
   const importRemoteMutation = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.importLanguageVocabRemote(body),
+    onSuccess: onImportFinished,
+    onError: (e) => message.error(errorText(e)),
+  })
+
+  const importVendorMutation = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.importLanguageVocabVendor(body),
     onSuccess: onImportFinished,
     onError: (e) => message.error(errorText(e)),
   })
@@ -1056,16 +1068,19 @@ function LanguageWorkspace() {
       languageCode={selectedCode}
       catalogBooks={catalogBooks.data || []}
       datasetPresets={datasetPresets.data || []}
+      vendorCatalogs={vendorDatasets.data || []}
       userBooks={wordbooks.data || []}
       existingTags={allTagNames}
       subscribingCode={subscribingCode}
       importingFile={importFileMutation.isPending}
       importingRemote={importRemoteMutation.isPending}
+      importingVendor={importVendorMutation.isPending}
       importingPaste={importPasteMutation.isPending}
       onClose={() => setLibraryOpen(false)}
       onSubscribeCatalog={(code) => subscribeCatalog.mutate(code)}
       onUploadFile={(fd) => importFileMutation.mutate(fd)}
       onImportRemote={(body) => importRemoteMutation.mutate(body)}
+      onImportVendor={(body) => importVendorMutation.mutate(body)}
       onImportPaste={(body) => importPasteMutation.mutate(body)}
     />
 

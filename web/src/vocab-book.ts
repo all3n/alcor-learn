@@ -1,4 +1,4 @@
-import type { VocabReviewOutcome } from './api/client'
+import type { LanguageVendorFile, VocabReviewOutcome } from './api/client'
 
 export interface ParsedVocabPreviewItem {
   term: string
@@ -225,4 +225,45 @@ export function shouldHandleStudyShortcut(event: ShortcutKeyEventLike, modalOpen
     }
   }
   return event.key === ' ' || event.key === '1' || event.key === '2' || event.key === '3' || event.key === '4'
+}
+
+export function filterVendorFiles(
+  files: LanguageVendorFile[],
+  group?: string,
+  keyword?: string,
+): LanguageVendorFile[] {
+  const kw = String(keyword || '').trim().toLowerCase()
+  return files.filter((file) => {
+    if (group && file.group !== group) return false
+    if (!kw) return true
+    return (
+      file.title.toLowerCase().includes(kw) ||
+      file.relative_path.toLowerCase().includes(kw) ||
+      file.group.toLowerCase().includes(kw)
+    )
+  })
+}
+
+export function suggestVendorTags(repo: string, group: string, title: string): string[] {
+  const combined = `${group} ${title}`.toLowerCase()
+  if (repo.toLowerCase().includes('russian-dictionary')) {
+    return ['OpenRussian', '俄语高频']
+  }
+  const tags: string[] = []
+  if (combined.includes('四级') || combined.includes('cet4') || combined.includes('cet-4')) tags.push('四级')
+  if (combined.includes('六级') || combined.includes('cet6') || combined.includes('cet-6')) tags.push('六级')
+  if (combined.includes('托福') || combined.includes('toefl')) tags.push('托福')
+  if (combined.includes('雅思') || combined.includes('ielts')) tags.push('雅思')
+  if (combined.includes('商务') || combined.includes('bec') || combined.includes('职场') || combined.includes('工作')) {
+    tags.push('工作', '商务英语')
+  }
+  if (combined.includes('考研')) tags.push('考研')
+  if (combined.includes('新概念')) tags.push('新概念')
+  if (combined.includes('it') || combined.includes('java') || combined.includes('python') || combined.includes('计算机')) {
+    tags.push('工作', 'IT英语')
+  }
+  if (tags.length === 0 && group && group !== '根目录') {
+    tags.push(group.replace(/^\d+\./, '').slice(0, 24))
+  }
+  return normalizeTagsInput(tags)
 }

@@ -206,3 +206,70 @@ test('wordbook shelf renders total bank card, book progress, and disambiguated a
   assert.match(html, /全部词库/)
   assert.match(html, /aria-label="编辑单词本 大学英语六级高频词 \(CET-6\)"/)
 })
+
+test('vendor helpers filter by group/keyword and infer recommended tags', async () => {
+  const { filterVendorFiles, suggestVendorTags } = await server.ssrLoadModule('/src/vocab-book.ts')
+
+  const files = [
+    { relative_path: '3.四级/四级新大纲词汇表.xlsx', group: '3.四级', title: '四级新大纲词汇表', format: 'xlsx', size_bytes: 306237 },
+    { relative_path: '7.雅思/王陆807雅思词汇写作第2版.xlsx', group: '7.雅思', title: '王陆807雅思词汇写作第2版', format: 'xlsx', size_bytes: 93194 },
+    { relative_path: '8.商务英语/BEC中级词汇精选.xlsx', group: '8.商务英语', title: 'BEC中级词汇精选', format: 'xlsx', size_bytes: 167231 },
+  ]
+
+  assert.equal(filterVendorFiles(files, undefined, '').length, 3)
+  assert.deepEqual(
+    filterVendorFiles(files, '7.雅思', '').map((f) => f.title),
+    ['王陆807雅思词汇写作第2版'],
+  )
+  assert.deepEqual(
+    filterVendorFiles(files, undefined, 'bec').map((f) => f.title),
+    ['BEC中级词汇精选'],
+  )
+
+  assert.deepEqual(suggestVendorTags('lilinji/English', '3.四级', '四级新大纲词汇表'), ['四级'])
+  assert.deepEqual(suggestVendorTags('lilinji/English', '7.托福', 'TOEFL核心词汇'), ['托福'])
+  assert.deepEqual(suggestVendorTags('lilinji/English', '8.商务英语', 'BEC中级词汇精选'), ['工作', '商务英语'])
+  assert.deepEqual(suggestVendorTags('Badestrand/russian-dictionary', '根目录', 'nouns'), ['OpenRussian', '俄语高频'])
+})
+
+test('wordbook shelf displays local vendor source badge cleanly in SSR', async () => {
+  const { VocabBooksShelf } = await server.ssrLoadModule('/src/vocab-shelf.tsx')
+  const html = renderToStaticMarkup(
+    React.createElement(VocabBooksShelf, {
+      books: [
+        {
+          id: 9,
+          language_code: 'en',
+          name: '四级新大纲词汇表',
+          description: '',
+          source_type: 'vendor',
+          catalog_code: 'lilinji/English/3.四级/四级新大纲词汇表.xlsx',
+          cover_color: '#0284c7',
+          daily_goal: 25,
+          tags: ['四级'],
+          total_count: 3200,
+          new_count: 3200,
+          learning_count: 0,
+          familiar_count: 0,
+          mastered_count: 0,
+          due_count: 3200,
+          progress_pct: 0,
+          created_at: '2026-12-02T00:00:00Z',
+          updated_at: '2026-12-02T00:00:00Z',
+        },
+      ],
+      totalVocab: 3200,
+      masteredVocab: 0,
+      dueVocab: 3200,
+      canWrite: true,
+      onSelectBook: () => {},
+      onStartStudy: () => {},
+      onOpenLibrary: () => {},
+      onCreateBook: () => {},
+      onEditBook: () => {},
+      onDeleteBook: () => {},
+    }),
+  )
+  assert.match(html, /本地 Vendor/)
+  assert.match(html, /四级新大纲词汇表/)
+})

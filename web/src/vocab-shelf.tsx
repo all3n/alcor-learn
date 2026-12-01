@@ -8,14 +8,15 @@ import {
   EditOutlined, FileAddOutlined, GithubOutlined, PlayCircleOutlined, PlusOutlined,
 } from '@ant-design/icons'
 import type {
-  LanguageCatalogBook, LanguageDatasetPreset, LanguageVocabBook,
+  LanguageCatalogBook, LanguageDatasetPreset, LanguageVendorCatalog, LanguageVocabBook,
 } from './api/client'
-import { normalizeTagsInput, parsePastedVocabPreview } from './vocab-book'
+import { filterVendorFiles, normalizeTagsInput, parsePastedVocabPreview, suggestVendorTags } from './vocab-book'
 
 const { Title, Paragraph, Text } = Typography
 
 const sourceMeta: Record<string, { label: string; color: string }> = {
   builtin: { label: '官方精选', color: 'geekblue' },
+  vendor: { label: '本地 Vendor', color: 'green' },
   github: { label: 'GitHub 词库', color: 'purple' },
   file: { label: '文件导入', color: 'cyan' },
   custom: { label: '自定义', color: 'teal' },
@@ -304,16 +305,19 @@ export interface VocabCatalogAndImportModalProps {
   languageCode: string
   catalogBooks: LanguageCatalogBook[]
   datasetPresets: LanguageDatasetPreset[]
+  vendorCatalogs: LanguageVendorCatalog[]
   userBooks: LanguageVocabBook[]
   existingTags: string[]
   subscribingCode?: string
   importingFile: boolean
   importingRemote: boolean
+  importingVendor: boolean
   importingPaste: boolean
   onClose: () => void
   onSubscribeCatalog: (code: string) => void
   onUploadFile: (formData: FormData) => void
   onImportRemote: (payload: Record<string, unknown>) => void
+  onImportVendor: (payload: Record<string, unknown>) => void
   onImportPaste: (payload: Record<string, unknown>) => void
 }
 
@@ -322,21 +326,27 @@ export function VocabCatalogAndImportModal({
   languageCode,
   catalogBooks,
   datasetPresets,
+  vendorCatalogs,
   userBooks,
   existingTags,
   subscribingCode,
   importingFile,
   importingRemote,
+  importingVendor,
   importingPaste,
   onClose,
   onSubscribeCatalog,
   onUploadFile,
   onImportRemote,
+  onImportVendor,
   onImportPaste,
 }: VocabCatalogAndImportModalProps) {
   const [catFilter, setCatFilter] = useState<string>('all')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [vendorGroup, setVendorGroup] = useState<string>()
+  const [vendorKeyword, setVendorKeyword] = useState<string>('')
   const [fileForm] = Form.useForm()
+  const [vendorForm] = Form.useForm()
   const [remoteForm] = Form.useForm()
   const [pasteForm] = Form.useForm()
   const [pasteRaw, setPasteRaw] = useState('')
@@ -345,6 +355,39 @@ export function VocabCatalogAndImportModal({
     () => catalogBooks.filter((b) => catFilter === 'all' || b.category === catFilter),
     [catalogBooks, catFilter],
   )
+
+  const installedVendorRepos = useMemo(
+    () => vendorCatalogs.filter((c) => c.installed && c.files.length > 0),
+    [vendorCatalogs],
+  )
+
+  const flatVendorEntries = useMemo(
+    () =>
+      installedVendorRepos.flatMap((cat) =>
+        cat.files.map((f) => ({
+          ...f,
+          repo: cat.repo,
+          value: `${cat.repo}::${f.relative_path}`,
+        })),
+      ),
+    [installedVendorRepos],
+  )
+
+  const vendorGroupOptions = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const item of flatVendorEntries) {
+      counts.set(item.group, (counts.get(item.group) || 0) + 1)
+    }
+    return Array.from(counts.entries()).map(([group, count]) => ({
+      value: group,
+      label: `${group} (${count})`,
+    }))
+  }, [flatVendorEntries])
+
+  const filteredVendorEntries = useMemo(() => {
+    const filtered = filterVendorFiles(flatVendorEntries, vendorGroup, vendorKeyword)
+    return filtered as typeof flatVendorEntries
+  }, [flatVendorEntries, vendorGroup, vendorKeyword])
 
   const pastePreview = useMemo(() => parsePastedVocabPreview(pasteRaw), [pasteRaw])
 
@@ -453,7 +496,7 @@ export function VocabCatalogAndImportModal({
                 <Alert
                   type="info"
                   showIcon
-                  title="原生支持两大开源词库格式（文件上传与白名单在线直导）"
+                  title="原生支持两大开源词库格式（本地 Vendor 秒导 · 文件上传 · 白名单在线直导）"
                   description={
                     <div>
                       <div>• <strong>英语词库 (github.com/lilinji/English)</strong>：直接解析全库 960+ 本 <code>.xlsx</code>（自动合并英美 IPA 音标并提取词性）与 <code>.txt</code> 词书，单次最多支持 10,000 词高速导入。</div>
@@ -461,6 +504,127 @@ export function VocabCatalogAndImportModal({
                     </div>
                   }
                 />
+
+                <Card
+                  size="small"
+                  title={
+                    <Space wrap>
+                      <BookOutlined />
+                      <span>本地 data/vendor 词库直导（零公网流量秒导）</span>
+                      {vendorCatalogs.map((vc) => (
+                        <Tag key={vc.repo} color={vc.installed ? 'green' : 'default'}>
+                          {vc.repo}: {vc.installed ? `已就绪 · ${vc.file_count} 本` : '未克隆'}
+                        </Tag>
+                      ))}
+                    </Space>
+                  }
+                >
+                  {flatVendorEntries.length === 0 ? (
+                    <Text type="secondary">
+                      尚未检测到本地 <code>data/vendor/</code> 词库克隆。可在项目根目录执行 <code>make vendor-datasets</code> 执行浅克隆，或直接使用下方本地文件上传 / 在线直导。
+                    </Text>
+                  ) : (
+                    <Form
+                      form={vendorForm}
+                      layout="vertical"
+                      initialValues={{ offset: 0, limit: languageCode === 'ru' ? 1000 : 4000, default_tags: [] }}
+                      onFinish={(values) => {
+                        const rawTarget = String(values.vendor_target || '')
+                        const sepIdx = rawTarget.indexOf('::')
+                        if (sepIdx <= 0) return
+                        const repo = rawTarget.slice(0, sepIdx)
+                        const relativePath = rawTarget.slice(sepIdx + 2)
+                        onImportVendor({
+                          language_code: languageCode,
+                          repo,
+                          relative_path: relativePath,
+                          book_id: values.book_id || undefined,
+                          book_name: values.book_name ? String(values.book_name).trim() : undefined,
+                          offset: values.offset || 0,
+                          limit: values.limit || (languageCode === 'ru' ? 1000 : 4000),
+                          default_tags: normalizeTagsInput(values.default_tags || []),
+                        })
+                      }}
+                    >
+                      <Row gutter={12} style={{ marginBottom: 12 }}>
+                        <Col xs={24} sm={10}>
+                          <Select
+                            allowClear
+                            placeholder={`筛选目录分类 (共 ${flatVendorEntries.length} 本)`}
+                            value={vendorGroup}
+                            onChange={setVendorGroup}
+                            style={{ width: '100%' }}
+                            options={vendorGroupOptions}
+                          />
+                        </Col>
+                        <Col xs={24} sm={14}>
+                          <Input
+                            allowClear
+                            placeholder="输入关键词检索本地词书（如：四级、雅思、王陆、BEC、nouns）"
+                            value={vendorKeyword}
+                            onChange={(e) => setVendorKeyword(e.target.value)}
+                          />
+                        </Col>
+                      </Row>
+                      <Form.Item
+                        name="vendor_target"
+                        label={`选择本地词书（匹配 ${filteredVendorEntries.length} 本${filteredVendorEntries.length > 200 ? '，显示前 200 项，请用上方筛选缩小范围' : ''}）`}
+                        rules={[{ required: true, message: '请选择一本本地词书' }]}
+                      >
+                        <Select
+                          showSearch
+                          optionFilterProp="label"
+                          placeholder="选择本地 data/vendor 下的词书"
+                          options={filteredVendorEntries.slice(0, 200).map((f) => ({
+                            value: f.value,
+                            label: `[${f.group}] ${f.title} (.${f.format}, ${Math.max(1, Math.round(f.size_bytes / 1024))} KB)`,
+                          }))}
+                          onChange={(val) => {
+                            const found = flatVendorEntries.find((item) => item.value === val)
+                            if (found) {
+                              if (!vendorForm.getFieldValue('book_id')) {
+                                vendorForm.setFieldValue('book_name', found.title)
+                              }
+                              vendorForm.setFieldValue('default_tags', suggestVendorTags(found.repo, found.group, found.title))
+                            }
+                          }}
+                        />
+                      </Form.Item>
+                      <Row gutter={12}>
+                        <Col xs={24} sm={12}>
+                          <Form.Item name="book_id" label="导入到已有单词本（可选）">
+                            <Select allowClear placeholder="不选则按右侧书名新建" options={bookOptions} />
+                          </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={12}>
+                          <Form.Item name="book_name" label="新单词本名称">
+                            <Input placeholder="选中词书后自动填入" />
+                          </Form.Item>
+                        </Col>
+                      </Row>
+                      <Row gutter={12}>
+                        <Col xs={12} sm={6}>
+                          <Form.Item name="offset" label="起始偏移">
+                            <InputNumber min={0} max={100000} style={{ width: '100%' }} />
+                          </Form.Item>
+                        </Col>
+                        <Col xs={12} sm={6}>
+                          <Form.Item name="limit" label="导入词数上限">
+                            <InputNumber min={10} max={10000} style={{ width: '100%' }} />
+                          </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={12}>
+                          <Form.Item name="default_tags" label="附加自定义标签">
+                            <Select mode="tags" placeholder="自动推断，可自由增删" options={tagOptions} />
+                          </Form.Item>
+                        </Col>
+                      </Row>
+                      <Button type="primary" htmlType="submit" loading={importingVendor}>
+                        从本地 Vendor 秒速导入
+                      </Button>
+                    </Form>
+                  )}
+                </Card>
 
                 <Card size="small" title={<Space><FileAddOutlined /><span>方式一：上传本地词表文件（离线可用 · 支持任意 .xlsx / .txt / .csv / .tsv）</span></Space>}>
                   <Form
