@@ -85,3 +85,11 @@ body { margin: 0; min-width: 320px; }
 .vocab-flashcard-example { max-width: 640px; margin: 0 auto; padding: 10px 14px; border-radius: 8px; background: #fff; border: 1px solid #e5ecea; color: #334155; font-size: 14px; line-height: 1.65; }
 .vocab-flashcard-actions { margin-top: 22px; padding-top: 16px; border-top: 1px solid #e4eeea; }
 @media (max-width: 700px) { .vocab-book-grid { grid-template-columns: 1fr; } .vocab-flashcard-meaning { font-size: 17px; } }
+.textbook-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+.textbook-card { border-radius: 10px; border: 1px solid #dfe7ea; background: #fff; }
+.textbook-reader-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; height: calc(100vh - 120px); min-height: 520px; }
+.textbook-reader-pane { display: flex; flex-direction: column; min-height: 0; border: 1px solid #dce5e7; border-radius: 8px; overflow: hidden; background: #f8fafc; }
+.textbook-reader-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; background: #fff; border-bottom: 1px solid #e4ecee; }
+.textbook-reader-frame { flex: 1 1 auto; width: 100%; height: 100%; min-height: 460px; border: 0; background: #525659; }
+.textbook-reader-sidebar { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 4px; }
+@media (max-width: 960px) { .textbook-grid { grid-template-columns: 1fr; } .textbook-reader-layout { grid-template-columns: 1fr; height: auto; } .textbook-reader-frame { min-height: 62vh; } }
