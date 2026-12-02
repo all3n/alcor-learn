@@ -58,14 +58,18 @@ func TestParseGitHubTreeNormalizesSplitsAndFiltersNoise(t *testing.T) {
 
 func TestParseGitLsTreeSupportsOctalQuotedPaths(t *testing.T) {
 	raw := "100644 blob abc1234    2048\t\"\\351\\253\\230\\344\\270\\255/\\346\\225\\260\\345\\255\\246/人教版A版/必修第一册.pdf\"\n" +
+		"100644 blob abc9999\t\"大学/线性代数/线性代数第五版.pdf\"\n" +
 		"100644 blob def5678     512\tREADME.md\n"
 	books, err := textbook.ParseGitLsTree([]byte(raw))
 	require.NoError(t, err)
-	require.Len(t, books, 1)
+	require.Len(t, books, 2)
 	assert.Equal(t, "高中", books[0].Stage)
 	assert.Equal(t, "数学", books[0].Subject)
 	assert.Equal(t, "必修第一册", books[0].Title)
 	assert.Equal(t, int64(2048), books[0].SizeBytes)
+	assert.Equal(t, "大学", books[1].Stage)
+	assert.Equal(t, "线性代数", books[1].Subject)
+	assert.Equal(t, int64(0), books[1].SizeBytes)
 }
 
 func TestResolveVendorFilePathRejectsTraversalAndSymlinkEscape(t *testing.T) {

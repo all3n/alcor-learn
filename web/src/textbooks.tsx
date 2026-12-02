@@ -817,7 +817,7 @@ function TextbooksWorkspace() {
                             width: 150,
                             render: (_v, row) => (
                               <Space size={4} wrap>
-                                <span>{formatBytes(row.size_bytes)}</span>
+                                <span>{row.size_bytes > 0 ? formatBytes(row.size_bytes) : '按需获取'}</span>
                                 {row.is_split && <Tag color="orange">{row.part_count} 分片</Tag>}
                               </Space>
                             ),
