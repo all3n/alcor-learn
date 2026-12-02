@@ -42,6 +42,14 @@ export type TextbookIndexSyncResult = Schema['TextbookIndexSyncResult']
 export type TextbookImportInput = Schema['TextbookImportInput']
 export type TextbookUpdateInput = Schema['TextbookUpdateInput']
 export type TextbookLogStudyInput = Schema['TextbookLogStudyInput']
+export type English1000hOverview = Schema['English1000hOverview']
+export type English1000hLessonDetail = Schema['English1000hLessonDetail']
+export type English1000hLessonCatalogItem = Schema['English1000hLessonCatalogItem']
+export type English1000hAudioClip = Schema['English1000hAudioClip']
+export type English1000hDrill = Schema['English1000hDrill']
+export type English1000hDrillInput = Schema['English1000hDrillInput']
+export type English1000hKeyPhrase = Schema['English1000hKeyPhrase']
+export type English1000hRewriteResult = Schema['English1000hRewriteResult']
 export type VocabReviewOutcome = 'known' | 'fuzzy' | 'forgot' | 'mastered'
 export type VocabStudyMode = 'due_and_new' | 'due_only' | 'new_only' | 'all'
 
@@ -268,6 +276,28 @@ export const api = {
     request<Blob>(`/textbooks/${id}/file`, { signal, responseType: 'blob' }),
   logTextbookStudy: (id: number, body: TextbookLogStudyInput) =>
     request<LearningLog>(`/textbooks/${id}/study-logs`, { method: 'POST', body: JSON.stringify(body) }),
+  english1000hOverview: () =>
+    request<English1000hOverview>('/language/1000h/overview'),
+  english1000hLesson: (path: string) =>
+    request<English1000hLessonDetail>('/language/1000h/lesson', { query: { path } }),
+  english1000hAssetBlob: (path: string, signal?: AbortSignal) =>
+    request<Blob>('/language/1000h/asset', { query: { path }, signal, responseType: 'blob' }),
+  saveEnglish1000hLessonProgress: (body: Schema['English1000hLessonProgressInput']) =>
+    request<English1000hLessonCatalogItem>('/language/1000h/lesson-progress', { method: 'PUT', body: JSON.stringify(body) }),
+  english1000hDrills: () =>
+    request<English1000hDrill[]>('/language/1000h/drills'),
+  createEnglish1000hDrill: (body: English1000hDrillInput) =>
+    request<English1000hDrill>('/language/1000h/drills', { method: 'POST', body: JSON.stringify(body) }),
+  updateEnglish1000hDrill: (id: number, body: English1000hDrillInput) =>
+    request<English1000hDrill>(`/language/1000h/drills/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteEnglish1000hDrill: (id: number) =>
+    request<void>(`/language/1000h/drills/${id}`, { method: 'DELETE' }),
+  rewriteEnglish1000h: (body: Schema['English1000hRewriteInput']) =>
+    request<English1000hRewriteResult>('/language/1000h/drills/rewrite', { method: 'POST', body: JSON.stringify(body) }),
+  checkinEnglish1000hDrill: (id: number, body: Schema['English1000hCheckinInput']) =>
+    request<English1000hDrill>(`/language/1000h/drills/${id}/checkin`, { method: 'POST', body: JSON.stringify(body) }),
+  quickAddEnglish1000hVocab: (body: Schema['English1000hQuickAddVocabInput']) =>
+    request<LanguageVocabItem>('/language/1000h/vocab/quick-add', { method: 'POST', body: JSON.stringify(body) }),
   points: (query: Record<string, unknown> = {}) => request<Page<Point>>('/knowledge/points', { query }),
   point: (id: number) => request<Point>(`/knowledge/points/${id}`),
   pointOptions: (domainId?: number) => request<PointOption[]>('/knowledge/points/options', { query: { domain_id: domainId } }),
