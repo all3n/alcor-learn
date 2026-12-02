@@ -10,3 +10,8 @@
     - `store.go`：只读本地仓库目录排序扫描与 `filepath.EvalSymlinks` 越权阻断、允许音频/图片 MIME 解析；
     - `model.go` / `repository.go` / `service.go` / `handler.go`：挂载 `/api/v1/language/1000h/*` 接口（总览里程碑、章节正文与 `Range` 音频图片流、阅读打卡与学习记录、训练卡片 CRUD、AI 中文想法转书面/口语双版本与核心短语、跟读打卡、快速收词入英语词库）。
   - 在 `server/internal/app/app.go` 装配 `english1000h` 模块，补充 `server/internal/app/english1000h_test.go`、`api/openapi.yaml` 契约，并扩展 `scripts/sync-vendor-datasets.sh` 使用稀疏检出同步 `1000-hours`、`book`、`new-edition-drafts`。
+- 2026-12-03（Checkpoint 2）：
+  - 运行 `make gen` 生成最新 `web/src/api/schema.d.ts`，并在 `web/src/api/client.ts` 新增 `/language/1000h/*` 接口与鉴权 Blob 拉取方法 `english1000hAssetBlob`。
+  - 创建纯辅助逻辑 `web/src/english1000hModel.ts` 与单元测试 `web/scripts/test-english-1000h.mjs`，接入 `web/package.json` 与 `Makefile`。
+  - 实现 `web/src/english1000h.tsx`（1000h 里程碑仪表盘、音标与原声 MP3/SVG 图解安全阅读器、AI 中文想法双语改写、逐句 TTS 发音 + 本地 `MediaRecorder` 录音对比、一键收词入词本与打卡记账），并挂载至 `web/src/language.tsx` 英语语种 Tab。
+

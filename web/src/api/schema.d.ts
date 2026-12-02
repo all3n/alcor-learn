@@ -1260,6 +1260,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/language/1000h/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["english1000hOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/1000h/lesson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["english1000hLesson"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/1000h/asset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["english1000hAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/1000h/lesson-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveEnglish1000hLessonProgress"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/1000h/drills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEnglish1000hDrills"];
+        put?: never;
+        post: operations["createEnglish1000hDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/1000h/drills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateEnglish1000hDrill"];
+        post?: never;
+        delete: operations["deleteEnglish1000hDrill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/1000h/drills/rewrite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rewriteEnglish1000hChinese"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/1000h/drills/{id}/checkin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkinEnglish1000hDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/language/1000h/vocab/quick-add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["quickAddEnglish1000hVocab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/textbooks/catalog": {
         parameters: {
             query?: never;
@@ -3094,6 +3242,141 @@ export interface components {
             total_pages?: number;
             summary?: string;
             point_ids?: number[];
+        };
+        English1000hKeyPhrase: {
+            term: string;
+            phonetic: string;
+            meaning: string;
+            example: string;
+        };
+        English1000hAudioClip: {
+            label: string;
+            accent: string;
+            asset_path: string;
+        };
+        English1000hLessonCatalogItem: {
+            path: string;
+            section: string;
+            group: string;
+            title: string;
+            order: number;
+            completed: boolean;
+            read_minutes: number;
+            /** Format: date-time */
+            last_read_at?: string | null;
+        };
+        English1000hLessonSection: {
+            id: string;
+            title: string;
+            description: string;
+            total_count: number;
+            completed_count: number;
+            items: components["schemas"]["English1000hLessonCatalogItem"][];
+        };
+        English1000hProgressSummary: {
+            total_minutes: number;
+            total_hours: number;
+            target_hours: number;
+            progress_percent: number;
+            next_milestone_hours: number;
+            completed_lessons: number;
+            total_lessons: number;
+            completed_drills: number;
+            total_drills: number;
+            streak_days: number;
+        };
+        English1000hOverview: {
+            repo: string;
+            repo_url: string;
+            installed: boolean;
+            vendor_hint: string;
+            summary: components["schemas"]["English1000hProgressSummary"];
+            sections: components["schemas"]["English1000hLessonSection"][];
+        };
+        English1000hLessonDetail: {
+            path: string;
+            section: string;
+            group: string;
+            title: string;
+            content_markdown: string;
+            audios: components["schemas"]["English1000hAudioClip"][];
+            images: string[];
+            completed: boolean;
+            read_minutes: number;
+            notes: string;
+            /** Format: date-time */
+            last_read_at?: string | null;
+        };
+        English1000hLessonProgressInput: {
+            lesson_path: string;
+            completed?: boolean;
+            add_minutes?: number;
+            notes?: string;
+            log_to_learning?: boolean;
+        };
+        English1000hDrill: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            user_id: number;
+            title: string;
+            chinese_draft: string;
+            written_english: string;
+            spoken_english: string;
+            active_text: string;
+            key_phrases: components["schemas"]["English1000hKeyPhrase"][];
+            model_used: string;
+            practice_minutes: number;
+            shadow_count: number;
+            /** @enum {string} */
+            status: "draft" | "practicing" | "completed";
+            notes: string;
+            /** Format: int64 */
+            learning_log_id: number;
+            /** Format: date-time */
+            practiced_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        English1000hDrillInput: {
+            title?: string;
+            chinese_draft?: string;
+            written_english?: string;
+            spoken_english?: string;
+            active_text?: string;
+            key_phrases?: components["schemas"]["English1000hKeyPhrase"][];
+            model_used?: string;
+            /** @enum {string} */
+            status?: "draft" | "practicing" | "completed";
+            notes?: string;
+        };
+        English1000hRewriteInput: {
+            chinese_draft: string;
+            model?: string;
+            topic?: string;
+        };
+        English1000hRewriteResult: {
+            model: string;
+            written_english: string;
+            spoken_english: string;
+            key_phrases: components["schemas"]["English1000hKeyPhrase"][];
+        };
+        English1000hCheckinInput: {
+            duration_minutes: number;
+            shadow_count?: number;
+            mark_completed?: boolean;
+            summary?: string;
+        };
+        English1000hQuickAddVocabInput: {
+            term: string;
+            meaning: string;
+            phonetic?: string;
+            example?: string;
+            /** Format: int64 */
+            book_id?: number | null;
+            tags?: string[];
         };
     };
     responses: {
@@ -5428,6 +5711,276 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    english1000hOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["English1000hOverview"];
+                    };
+                };
+            };
+        };
+    };
+    english1000hLesson: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["English1000hLessonDetail"];
+                    };
+                };
+            };
+        };
+    };
+    english1000hAsset: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media asset stream (MP3/SVG/PNG) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    saveEnglish1000hLessonProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["English1000hLessonProgressInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["English1000hLessonCatalogItem"];
+                    };
+                };
+            };
+        };
+    };
+    listEnglish1000hDrills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["English1000hDrill"][];
+                    };
+                };
+            };
+        };
+    };
+    createEnglish1000hDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["English1000hDrillInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["English1000hDrill"];
+                    };
+                };
+            };
+        };
+    };
+    updateEnglish1000hDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["English1000hDrillInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["English1000hDrill"];
+                    };
+                };
+            };
+        };
+    };
+    deleteEnglish1000hDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rewriteEnglish1000hChinese: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["English1000hRewriteInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["English1000hRewriteResult"];
+                    };
+                };
+            };
+        };
+    };
+    checkinEnglish1000hDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["English1000hCheckinInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["English1000hDrill"];
+                    };
+                };
+            };
+        };
+    };
+    quickAddEnglish1000hVocab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["English1000hQuickAddVocabInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LanguageVocabItem"];
+                    };
+                };
             };
         };
     };

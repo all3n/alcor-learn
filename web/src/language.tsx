@@ -19,6 +19,7 @@ import { PronunciationProvider, PronunciationButton } from './pronunciation-cont
 import { normalizeTagsInput } from './vocab-book'
 import { VocabFlashcardPanel } from './vocab-flashcard'
 import { VocabBookFormModal, VocabBooksShelf, VocabCatalogAndImportModal } from './vocab-shelf'
+import { English1000hPanel } from './english1000h'
 
 const { Title, Paragraph, Text } = Typography
 
@@ -1056,6 +1057,17 @@ function LanguageWorkspace() {
                   </>
                 ),
               },
+              ...(selectedCode === 'en' ? [{
+                key: 'english-1000h',
+                label: '一千小时 & 人人都能用英语',
+                children: (
+                  <English1000hPanel
+                    wordbooks={wordbooks.data || []}
+                    canWrite={canWrite}
+                    onDataChanged={refreshAll}
+                  />
+                ),
+              }] : []),
             ]}
           />
         </section>
