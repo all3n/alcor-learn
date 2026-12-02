@@ -28,6 +28,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/modules/plugins"
 	"github.com/all3n/alcor-learn/server/internal/modules/speech"
 	"github.com/all3n/alcor-learn/server/internal/modules/study"
+	"github.com/all3n/alcor-learn/server/internal/modules/textbook"
 	"github.com/all3n/alcor-learn/server/internal/modules/user"
 	"github.com/all3n/alcor-learn/server/internal/pkg/authn"
 	"github.com/all3n/alcor-learn/server/internal/pkg/httpx"
@@ -46,6 +47,7 @@ type Services struct {
 	AI        *ai.Service
 	Study     *study.Service
 	Speech    *speech.Service
+	Textbooks textbook.Service
 }
 
 // App holds the wired application.
@@ -66,12 +68,18 @@ type App struct {
 type Option func(*appOptions)
 
 type appOptions struct {
-	datasetFetcher language.DatasetFetcher
+	datasetFetcher  language.DatasetFetcher
+	textbookFetcher textbook.TextbookFetcher
 }
 
 // WithLanguageDatasetFetcher overrides the remote dataset fetcher used by the language module.
 func WithLanguageDatasetFetcher(f language.DatasetFetcher) Option {
 	return func(o *appOptions) { o.datasetFetcher = f }
+}
+
+// WithTextbookFetcher overrides the remote ChinaTextbook fetcher used by the textbook module.
+func WithTextbookFetcher(f textbook.TextbookFetcher) Option {
+	return func(o *appOptions) { o.textbookFetcher = f }
 }
 
 // New wires the application. It does not run migrations.
@@ -89,6 +97,13 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger, opts ...Option) *
 	know := knowledge.NewService(knowledgeRepo, tx)
 	lang := language.NewService(language.NewRepository(db), tx, language.WithDatasetFetcher(ao.datasetFetcher), language.WithVendorDir(config.ResolveVendorDir(cfg.Datasets.VendorDir)))
 	learn := learning.NewService(learning.NewRepository(db), know, tx, time.Local)
+	textbooks := textbook.NewService(
+		textbook.NewRepository(db),
+		textbookKnowledgeAdapter{know: know},
+		textbookLearningAdapter{learning: learn},
+		textbook.WithVendorDir(config.ResolveVendorDir(cfg.Datasets.VendorDir)),
+		textbook.WithFetcher(ao.textbookFetcher),
+	)
 	mast := mastery.NewService(mastery.NewRepository(db), know, tx)
 	graph := knowledge.NewGraphService(knowledgeRepo, mast)
 	dash := dashboard.NewService(know, learn, mast, users)
@@ -112,7 +127,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger, opts ...Option) *
 
 	a := &App{
 		Config: cfg, DB: db, Logger: logger, Tokens: tokens,
-		Services: Services{Users: users, Knowledge: know, Language: lang, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService, AI: aiService, Study: studyService, Speech: speechService},
+		Services: Services{Users: users, Knowledge: know, Language: lang, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService, AI: aiService, Study: studyService, Speech: speechService, Textbooks: textbooks},
 		graph:    graph, dash: dash, contentRunner: contentRunner, pluginUpdater: pluginUpdater,
 	}
 	// Register new modules here.
@@ -123,6 +138,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger, opts ...Option) *
 		study.NewModule(studyService),
 		language.NewModule(lang),
 		speech.NewModule(speechService),
+		textbook.NewModule(textbooks),
 		learning.NewModule(learn),
 		mastery.NewModule(mast),
 		dashboard.NewModule(dash),
@@ -146,6 +162,33 @@ func (a contentLogAdapter) CreateFromContent(ctx context.Context, userID uint64,
 		logType = "practice"
 	}
 	return a.learning.Create(ctx, userID, learning.LogInput{Title: item.Title, Type: logType, DurationMinutes: duration, Content: item.Summary, ResourceURL: item.URL, PointIDs: pointIDs})
+}
+
+type textbookKnowledgeAdapter struct{ know knowledge.Service }
+
+func (a textbookKnowledgeAdapter) ListDomainsForUser(ctx context.Context, userID uint64) ([]textbook.KnowledgeDomainInfo, error) {
+	ds, err := a.know.ListDomainsForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]textbook.KnowledgeDomainInfo, 0, len(ds))
+	for _, d := range ds {
+		out = append(out, textbook.KnowledgeDomainInfo{ID: d.ID, Name: d.Name})
+	}
+	return out, nil
+}
+
+type textbookLearningAdapter struct{ learning learning.Service }
+
+func (a textbookLearningAdapter) CreateReadingLog(ctx context.Context, userID uint64, title string, durationMinutes int, content, resourceURL string, pointIDs []uint64) (any, error) {
+	return a.learning.Create(ctx, userID, learning.LogInput{
+		Title:           title,
+		Type:            learning.TypeReading,
+		DurationMinutes: durationMinutes,
+		Content:         content,
+		ResourceURL:     resourceURL,
+		PointIDs:        pointIDs,
+	})
 }
 
 func (a *App) RunBackground(ctx context.Context) error {

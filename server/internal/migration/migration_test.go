@@ -38,6 +38,10 @@ func TestUpDownRoundTrip(t *testing.T) {
 	assert.True(t, db.Migrator().HasTable("language_vocab_books"))
 	assert.True(t, db.Migrator().HasTable("language_vocab_book_items"))
 	assert.True(t, db.Migrator().HasTable("language_vocab_item_tags"))
+	assert.True(t, db.Migrator().HasTable("textbooks"))
+	require.NoError(t, m.Down())
+	assert.False(t, db.Migrator().HasTable("textbooks"))
+	assert.True(t, db.Migrator().HasTable("language_vocab_books"))
 	require.NoError(t, m.Down())
 	assert.False(t, db.Migrator().HasTable("language_vocab_books"))
 	assert.False(t, db.Migrator().HasTable("language_vocab_book_items"))
@@ -155,4 +159,30 @@ func TestVocabBooksMigrationKeepsLanguageData(t *testing.T) {
 		require.Equal(t, "resilient", term)
 	}
 	require.NoError(t, m.Up())
+}
+
+func TestChinaTextbooksMigration(t *testing.T) {
+	db, err := database.Open(config.DatabaseConfig{Driver: "sqlite", DSN: ":memory:", LogLevel: "silent"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close(db) })
+	m := migration.New(db)
+	require.NoError(t, m.UpTo("20261201_0009_vocab_books_and_tags"))
+	now := time.Now()
+	for range 2 {
+		require.NoError(t, m.Up())
+		require.True(t, db.Migrator().HasTable("textbooks"))
+		require.NoError(t, db.Table("textbooks").Create(map[string]any{
+			"id": 1, "user_id": 7, "source_type": "chinatextbook", "source_repo": "TapXWorld/ChinaTextbook",
+			"source_path": "小学/数学/人教版/一年级上册.pdf", "part_paths_json": `["小学/数学/人教版/一年级上册.pdf"]`,
+			"title": "一年级上册", "stage": "小学", "subject": "数学", "edition": "人教版", "grade": "一年级上册",
+			"local_path": "TapXWorld/ChinaTextbook/pdfs/小学/数学/人教版/一年级上册.pdf",
+			"file_size_bytes": 1024, "part_count": 1, "current_page": 1, "total_pages": 120,
+			"notes": "", "tags": "小学,数学", "created_at": now, "updated_at": now,
+		}).Error)
+		require.NoError(t, m.Down())
+		require.False(t, db.Migrator().HasTable("textbooks"))
+		require.True(t, db.Migrator().HasTable("language_vocab_books"))
+	}
+	require.NoError(t, m.Up())
+	require.True(t, db.Migrator().HasTable("textbooks"))
 }

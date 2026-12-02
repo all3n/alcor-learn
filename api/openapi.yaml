@@ -23,6 +23,7 @@ tags:
   - { name: users, description: 用户管理（后台） }
   - { name: knowledge, description: 知识领域、知识点、关系与图谱 }
   - { name: language, description: 多语种学习与语言能力衡量指标 }
+  - { name: textbooks, description: 中国小初高大学教材库（TapXWorld/ChinaTextbook 按需导入与阅读） }
   - { name: learning, description: 学习记录 }
   - { name: mastery, description: 掌握度评估 }
   - { name: dashboard, description: 概览与统计 }
@@ -1138,6 +1139,189 @@ paths:
       operationId: deleteLanguageGrammar
       responses:
         "204": { description: Deleted }
+
+  # ---------------- textbooks ----------------
+  /textbooks/catalog:
+    get:
+      tags: [textbooks]
+      operationId: textbookCatalog
+      parameters:
+        - { name: stage, in: query, schema: { type: string } }
+        - { name: subject, in: query, schema: { type: string } }
+        - { name: edition, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: cached_only, in: query, schema: { type: boolean } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/TextbookCatalogResponse" } } }
+  /textbooks/catalog/sync:
+    post:
+      tags: [textbooks]
+      operationId: syncTextbookCatalog
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/TextbookIndexSyncResult" } } }
+  /textbooks:
+    get:
+      tags: [textbooks]
+      operationId: listTextbooks
+      parameters:
+        - { name: stage, in: query, schema: { type: string } }
+        - { name: subject, in: query, schema: { type: string } }
+        - { name: source_type, in: query, schema: { type: string, enum: [chinatextbook, upload] } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: cached_only, in: query, schema: { type: boolean } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/PageMeta"
+                      - type: object
+                        required: [items]
+                        properties:
+                          items: { type: array, items: { $ref: "#/components/schemas/Textbook" } }
+  /textbooks/import:
+    post:
+      tags: [textbooks]
+      operationId: importTextbook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TextbookImportInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Textbook" } } }
+  /textbooks/upload:
+    post:
+      tags: [textbooks]
+      operationId: uploadTextbook
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                title: { type: string }
+                stage: { type: string }
+                subject: { type: string }
+                edition: { type: string }
+                grade: { type: string }
+                notes: { type: string }
+                tags: { type: string }
+                linked_domain_id: { type: integer, format: int64 }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Textbook" } } }
+  /textbooks/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [textbooks]
+      operationId: getTextbook
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Textbook" } } }
+    put:
+      tags: [textbooks]
+      operationId: updateTextbook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TextbookUpdateInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Textbook" } } }
+    delete:
+      tags: [textbooks]
+      operationId: deleteTextbook
+      parameters:
+        - { name: delete_file, in: query, schema: { type: boolean } }
+      responses:
+        "204": { description: Deleted }
+  /textbooks/{id}/download:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      tags: [textbooks]
+      operationId: downloadTextbookCache
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Textbook" } } }
+  /textbooks/{id}/cache:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    delete:
+      tags: [textbooks]
+      operationId: evictTextbookCache
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Textbook" } } }
+  /textbooks/{id}/file:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [textbooks]
+      operationId: getTextbookFile
+      parameters:
+        - { name: download, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: PDF content stream (supports HTTP Range)
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+  /textbooks/{id}/study-logs:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      tags: [textbooks]
+      operationId: logTextbookStudy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TextbookLogStudyInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LearningLog" } } }
 
   # ---------------- learning ----------------
   /learning/logs:
@@ -2546,3 +2730,137 @@ components:
         relations: { type: integer, format: int64 }
         logs: { type: integer, format: int64 }
         assessments: { type: integer, format: int64 }
+
+    # ---- textbooks ----
+    Textbook:
+      type: object
+      required:
+        - id
+        - user_id
+        - source_type
+        - source_repo
+        - source_path
+        - part_paths
+        - title
+        - stage
+        - subject
+        - edition
+        - grade
+        - local_path
+        - file_size_bytes
+        - part_count
+        - current_page
+        - total_pages
+        - notes
+        - tags
+        - linked_domain_name
+        - cache_status
+        - is_cached
+        - created_at
+        - updated_at
+      properties:
+        id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        source_type: { type: string, enum: [chinatextbook, upload] }
+        source_repo: { type: string }
+        source_path: { type: string }
+        part_paths: { type: array, items: { type: string } }
+        title: { type: string }
+        stage: { type: string }
+        subject: { type: string }
+        edition: { type: string }
+        grade: { type: string }
+        local_path: { type: string }
+        file_size_bytes: { type: integer, format: int64 }
+        part_count: { type: integer }
+        current_page: { type: integer }
+        total_pages: { type: integer }
+        notes: { type: string }
+        tags: { type: array, items: { type: string } }
+        linked_domain_id: { type: integer, format: int64, nullable: true }
+        linked_domain_name: { type: string }
+        cache_status: { type: string, enum: [cached, remote_only, missing] }
+        is_cached: { type: boolean }
+        last_read_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TextbookCatalogEntry:
+      type: object
+      required: [source_path, title, stage, subject, edition, grade, part_count, part_paths, size_bytes, is_split, local_cached, in_shelf]
+      properties:
+        source_path: { type: string }
+        title: { type: string }
+        stage: { type: string }
+        subject: { type: string }
+        edition: { type: string }
+        grade: { type: string }
+        part_count: { type: integer }
+        part_paths: { type: array, items: { type: string } }
+        size_bytes: { type: integer, format: int64 }
+        is_split: { type: boolean }
+        local_cached: { type: boolean }
+        in_shelf: { type: boolean }
+        shelf_book_id: { type: integer, format: int64, nullable: true }
+    TextbookCatalogResponse:
+      type: object
+      required: [repo, repo_url, license, index_ready, index_source, total_books, split_books, cached_books, stages, subjects, editions, items, total, page, page_size]
+      properties:
+        repo: { type: string }
+        repo_url: { type: string }
+        license: { type: string }
+        index_ready: { type: boolean }
+        index_source: { type: string }
+        updated_at: { type: string, format: date-time, nullable: true }
+        total_books: { type: integer }
+        split_books: { type: integer }
+        cached_books: { type: integer }
+        stages: { type: array, items: { type: string } }
+        subjects: { type: array, items: { type: string } }
+        editions: { type: array, items: { type: string } }
+        items: { type: array, items: { $ref: "#/components/schemas/TextbookCatalogEntry" } }
+        total: { type: integer, format: int64 }
+        page: { type: integer }
+        page_size: { type: integer }
+    TextbookIndexSyncResult:
+      type: object
+      required: [repo, total_books, split_books, total_size_bytes, updated_at, source]
+      properties:
+        repo: { type: string }
+        total_books: { type: integer }
+        split_books: { type: integer }
+        total_size_bytes: { type: integer, format: int64 }
+        updated_at: { type: string, format: date-time }
+        source: { type: string }
+    TextbookImportInput:
+      type: object
+      required: [source_path]
+      properties:
+        source_path: { type: string, maxLength: 512 }
+        download_now: { type: boolean }
+        linked_domain_id: { type: integer, format: int64, nullable: true }
+        tags: { type: array, items: { type: string } }
+        notes: { type: string }
+    TextbookUpdateInput:
+      type: object
+      properties:
+        title: { type: string, maxLength: 255 }
+        stage: { type: string, maxLength: 64 }
+        subject: { type: string, maxLength: 64 }
+        edition: { type: string, maxLength: 128 }
+        grade: { type: string, maxLength: 64 }
+        current_page: { type: integer, minimum: 1 }
+        total_pages: { type: integer, minimum: 0 }
+        notes: { type: string }
+        tags: { type: array, items: { type: string } }
+        linked_domain_id: { type: integer, format: int64, nullable: true }
+        clear_linked_domain: { type: boolean }
+        mark_read: { type: boolean }
+    TextbookLogStudyInput:
+      type: object
+      required: [duration_minutes]
+      properties:
+        duration_minutes: { type: integer, minimum: 1, maximum: 600 }
+        current_page: { type: integer, minimum: 1 }
+        total_pages: { type: integer, minimum: 0 }
+        summary: { type: string }
+        point_ids: { type: array, items: { type: integer, format: int64 } }
