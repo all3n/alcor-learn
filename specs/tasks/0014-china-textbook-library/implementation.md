@@ -11,3 +11,8 @@
     - `model.go` / `repository.go` / `service.go` / `handler.go`：提供 `/api/v1/textbooks/*` 全套接口（目录检索、刷新索引、按需导入、本地上传、进度书签与笔记更新、缓存清理与重下、`Range` 文件流、关联知识领域与一键记入学习记录）。
   - 在 `server/internal/app/app.go` 装配 `textbook` 模块，补充 `server/internal/app/textbook_test.go` 集成测试与 `api/openapi.yaml` 契约定义；
   - 扩展 `scripts/sync-vendor-datasets.sh`，通过 `--depth=1 --single-branch --filter=blob:none --no-checkout` 为 `TapXWorld/ChinaTextbook` 同步零 PDF 体积的目录元数据。
+- 2026-12-02（Checkpoint 2）：
+  - 运行 `make gen` 生成最新 `web/src/api/schema.d.ts`，并在 `web/src/api/client.ts` 新增 `/textbooks*` 全套客户端方法（含支持鉴权头与 `X-Act-As-User` 的 `textbookFileBlob` 与 `uploadTextbook`）。
+  - 创建纯辅助逻辑 `web/src/textbooksModel.ts` 与单元测试 `web/scripts/test-textbooks.mjs`，同步接入 `web/package.json` 与 `Makefile`。
+  - 实现 `web/src/textbooks.tsx`（「我的教材书架」与「ChinaTextbook 目录库」双视图、级联筛选、单本按需下载/释放缓存、本地 PDF 上传、全宽内置 PDF 阅读器抽屉、页码书签、读书笔记、知识领域关联与一键记入学习记录）并在 `web/src/App.tsx` 挂载 `/textbooks` 路由。
+

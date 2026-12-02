@@ -1260,6 +1260,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/textbooks/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["textbookCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/textbooks/catalog/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["syncTextbookCatalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/textbooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTextbooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/textbooks/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importTextbook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/textbooks/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadTextbook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/textbooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getTextbook"];
+        put: operations["updateTextbook"];
+        post?: never;
+        delete: operations["deleteTextbook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/textbooks/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["downloadTextbookCache"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/textbooks/{id}/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["evictTextbookCache"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/textbooks/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getTextbookFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/textbooks/{id}/study-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["logTextbookStudy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/learning/logs": {
         parameters: {
             query?: never;
@@ -2811,6 +2981,119 @@ export interface components {
             logs: number;
             /** Format: int64 */
             assessments: number;
+        };
+        Textbook: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            user_id: number;
+            /** @enum {string} */
+            source_type: "chinatextbook" | "upload";
+            source_repo: string;
+            source_path: string;
+            part_paths: string[];
+            title: string;
+            stage: string;
+            subject: string;
+            edition: string;
+            grade: string;
+            local_path: string;
+            /** Format: int64 */
+            file_size_bytes: number;
+            part_count: number;
+            current_page: number;
+            total_pages: number;
+            notes: string;
+            tags: string[];
+            /** Format: int64 */
+            linked_domain_id?: number | null;
+            linked_domain_name: string;
+            /** @enum {string} */
+            cache_status: "cached" | "remote_only" | "missing";
+            is_cached: boolean;
+            /** Format: date-time */
+            last_read_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TextbookCatalogEntry: {
+            source_path: string;
+            title: string;
+            stage: string;
+            subject: string;
+            edition: string;
+            grade: string;
+            part_count: number;
+            part_paths: string[];
+            /** Format: int64 */
+            size_bytes: number;
+            is_split: boolean;
+            local_cached: boolean;
+            in_shelf: boolean;
+            /** Format: int64 */
+            shelf_book_id?: number | null;
+        };
+        TextbookCatalogResponse: {
+            repo: string;
+            repo_url: string;
+            license: string;
+            index_ready: boolean;
+            index_source: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+            total_books: number;
+            split_books: number;
+            cached_books: number;
+            stages: string[];
+            subjects: string[];
+            editions: string[];
+            items: components["schemas"]["TextbookCatalogEntry"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            page_size: number;
+        };
+        TextbookIndexSyncResult: {
+            repo: string;
+            total_books: number;
+            split_books: number;
+            /** Format: int64 */
+            total_size_bytes: number;
+            /** Format: date-time */
+            updated_at: string;
+            source: string;
+        };
+        TextbookImportInput: {
+            source_path: string;
+            download_now?: boolean;
+            /** Format: int64 */
+            linked_domain_id?: number | null;
+            tags?: string[];
+            notes?: string;
+        };
+        TextbookUpdateInput: {
+            title?: string;
+            stage?: string;
+            subject?: string;
+            edition?: string;
+            grade?: string;
+            current_page?: number;
+            total_pages?: number;
+            notes?: string;
+            tags?: string[];
+            /** Format: int64 */
+            linked_domain_id?: number | null;
+            clear_linked_domain?: boolean;
+            mark_read?: boolean;
+        };
+        TextbookLogStudyInput: {
+            duration_minutes: number;
+            current_page?: number;
+            total_pages?: number;
+            summary?: string;
+            point_ids?: number[];
         };
     };
     responses: {
@@ -5145,6 +5428,328 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    textbookCatalog: {
+        parameters: {
+            query?: {
+                stage?: string;
+                subject?: string;
+                edition?: string;
+                q?: string;
+                cached_only?: boolean;
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TextbookCatalogResponse"];
+                    };
+                };
+            };
+        };
+    };
+    syncTextbookCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TextbookIndexSyncResult"];
+                    };
+                };
+            };
+        };
+    };
+    listTextbooks: {
+        parameters: {
+            query?: {
+                stage?: string;
+                subject?: string;
+                source_type?: "chinatextbook" | "upload";
+                q?: string;
+                cached_only?: boolean;
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PageMeta"] & {
+                            items: components["schemas"]["Textbook"][];
+                        };
+                    };
+                };
+            };
+        };
+    };
+    importTextbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextbookImportInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Textbook"];
+                    };
+                };
+            };
+        };
+    };
+    uploadTextbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    title?: string;
+                    stage?: string;
+                    subject?: string;
+                    edition?: string;
+                    grade?: string;
+                    notes?: string;
+                    tags?: string;
+                    /** Format: int64 */
+                    linked_domain_id?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Textbook"];
+                    };
+                };
+            };
+        };
+    };
+    getTextbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Textbook"];
+                    };
+                };
+            };
+        };
+    };
+    updateTextbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextbookUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Textbook"];
+                    };
+                };
+            };
+        };
+    };
+    deleteTextbook: {
+        parameters: {
+            query?: {
+                delete_file?: boolean;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloadTextbookCache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Textbook"];
+                    };
+                };
+            };
+        };
+    };
+    evictTextbookCache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Textbook"];
+                    };
+                };
+            };
+        };
+    };
+    getTextbookFile: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF content stream (supports HTTP Range) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    logTextbookStudy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextbookLogStudyInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LearningLog"];
+                    };
+                };
             };
         };
     };

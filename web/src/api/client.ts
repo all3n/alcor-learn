@@ -35,6 +35,13 @@ export type LanguageTagSummary = Schema['LanguageTagSummary']
 export type LanguageImportResult = Schema['LanguageImportResult']
 export type LanguageStudySession = Schema['LanguageStudySession']
 export type LanguageGrammarTopic = Schema['LanguageGrammarTopic']
+export type Textbook = Schema['Textbook']
+export type TextbookCatalogEntry = Schema['TextbookCatalogEntry']
+export type TextbookCatalogResponse = Schema['TextbookCatalogResponse']
+export type TextbookIndexSyncResult = Schema['TextbookIndexSyncResult']
+export type TextbookImportInput = Schema['TextbookImportInput']
+export type TextbookUpdateInput = Schema['TextbookUpdateInput']
+export type TextbookLogStudyInput = Schema['TextbookLogStudyInput']
 export type VocabReviewOutcome = 'known' | 'fuzzy' | 'forgot' | 'mastered'
 export type VocabStudyMode = 'due_and_new' | 'due_only' | 'new_only' | 'all'
 
@@ -237,6 +244,30 @@ export const api = {
     request<LanguageGrammarTopic>(`/language/grammar/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteLanguageGrammar: (id: number) =>
     request<void>(`/language/grammar/${id}`, { method: 'DELETE' }),
+  textbookCatalog: (query: Record<string, unknown> = {}) =>
+    request<TextbookCatalogResponse>('/textbooks/catalog', { query }),
+  syncTextbookCatalog: () =>
+    request<TextbookIndexSyncResult>('/textbooks/catalog/sync', { method: 'POST' }),
+  textbooks: (query: Record<string, unknown> = {}) =>
+    request<Page<Textbook>>('/textbooks', { query }),
+  textbook: (id: number) =>
+    request<Textbook>(`/textbooks/${id}`),
+  importTextbook: (body: TextbookImportInput) =>
+    request<Textbook>('/textbooks/import', { method: 'POST', body: JSON.stringify(body) }),
+  uploadTextbook: (formData: FormData) =>
+    request<Textbook>('/textbooks/upload', { method: 'POST', body: formData }),
+  updateTextbook: (id: number, body: TextbookUpdateInput) =>
+    request<Textbook>(`/textbooks/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  downloadTextbookCache: (id: number) =>
+    request<Textbook>(`/textbooks/${id}/download`, { method: 'POST' }),
+  evictTextbookCache: (id: number) =>
+    request<Textbook>(`/textbooks/${id}/cache`, { method: 'DELETE' }),
+  deleteTextbook: (id: number, deleteLocalFile = false) =>
+    request<void>(`/textbooks/${id}`, { method: 'DELETE', query: deleteLocalFile ? { delete_file: 'true' } : undefined }),
+  textbookFileBlob: (id: number, signal?: AbortSignal) =>
+    request<Blob>(`/textbooks/${id}/file`, { signal, responseType: 'blob' }),
+  logTextbookStudy: (id: number, body: TextbookLogStudyInput) =>
+    request<LearningLog>(`/textbooks/${id}/study-logs`, { method: 'POST', body: JSON.stringify(body) }),
   points: (query: Record<string, unknown> = {}) => request<Page<Point>>('/knowledge/points', { query }),
   point: (id: number) => request<Point>(`/knowledge/points/${id}`),
   pointOptions: (domainId?: number) => request<PointOption[]>('/knowledge/points/options', { query: { domain_id: domainId } }),
