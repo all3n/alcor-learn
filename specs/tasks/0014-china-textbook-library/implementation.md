@@ -15,4 +15,9 @@
   - 运行 `make gen` 生成最新 `web/src/api/schema.d.ts`，并在 `web/src/api/client.ts` 新增 `/textbooks*` 全套客户端方法（含支持鉴权头与 `X-Act-As-User` 的 `textbookFileBlob` 与 `uploadTextbook`）。
   - 创建纯辅助逻辑 `web/src/textbooksModel.ts` 与单元测试 `web/scripts/test-textbooks.mjs`，同步接入 `web/package.json` 与 `Makefile`。
   - 实现 `web/src/textbooks.tsx`（「我的教材书架」与「ChinaTextbook 目录库」双视图、级联筛选、单本按需下载/释放缓存、本地 PDF 上传、全宽内置 PDF 阅读器抽屉、页码书签、读书笔记、知识领域关联与一键记入学习记录）并在 `web/src/App.tsx` 挂载 `/textbooks` 路由。
+- 2026-12-02（Checkpoint 3）：
+  - 在真实 `--filter=blob:none` 仓验证中发现并修复了 `git ls-tree -l` 触发远端 promisor blob 懒拉取导致超时的问题：改为无 `-l` 的 `git -c core.quotePath=false ls-tree -r HEAD` 离线读取树对象（56 ms 完成全部 2,061 本独立教材索引）。
+  - 补充 `catalog_test.go` 对无体积 3 字段 `git ls-tree` 输出的测试覆盖与前端“按需获取”体积占位显示。
+  - 完成 `make test` 全量测试、`make build VERSION=test-china-textbooks` 单二进制构建、孤立目录 E2E 验证、真实 `data/vendor/TapXWorld/ChinaTextbook`（1.2 MB）2,061 本目录实测与 `README.md` 文档更新。
+
 
