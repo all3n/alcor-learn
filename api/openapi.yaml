@@ -1140,6 +1140,147 @@ paths:
       responses:
         "204": { description: Deleted }
 
+  /language/1000h/overview:
+    get:
+      tags: [language]
+      operationId: english1000hOverview
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/English1000hOverview" } } }
+  /language/1000h/lesson:
+    get:
+      tags: [language]
+      operationId: english1000hLesson
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/English1000hLessonDetail" } } }
+  /language/1000h/asset:
+    get:
+      tags: [language]
+      operationId: english1000hAsset
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Media asset stream (MP3/SVG/PNG)
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /language/1000h/lesson-progress:
+    put:
+      tags: [language]
+      operationId: saveEnglish1000hLessonProgress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/English1000hLessonProgressInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/English1000hLessonCatalogItem" } } }
+  /language/1000h/drills:
+    get:
+      tags: [language]
+      operationId: listEnglish1000hDrills
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: "#/components/schemas/English1000hDrill" } } } }
+    post:
+      tags: [language]
+      operationId: createEnglish1000hDrill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/English1000hDrillInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/English1000hDrill" } } }
+  /language/1000h/drills/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [language]
+      operationId: updateEnglish1000hDrill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/English1000hDrillInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/English1000hDrill" } } }
+    delete:
+      tags: [language]
+      operationId: deleteEnglish1000hDrill
+      responses:
+        "204": { description: Deleted }
+  /language/1000h/drills/rewrite:
+    post:
+      tags: [language]
+      operationId: rewriteEnglish1000hChinese
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/English1000hRewriteInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/English1000hRewriteResult" } } }
+  /language/1000h/drills/{id}/checkin:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      tags: [language]
+      operationId: checkinEnglish1000hDrill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/English1000hCheckinInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/English1000hDrill" } } }
+  /language/1000h/vocab/quick-add:
+    post:
+      tags: [language]
+      operationId: quickAddEnglish1000hVocab
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/English1000hQuickAddVocabInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/LanguageVocabItem" } } }
+
   # ---------------- textbooks ----------------
   /textbooks/catalog:
     get:
@@ -2864,3 +3005,156 @@ components:
         total_pages: { type: integer, minimum: 0 }
         summary: { type: string }
         point_ids: { type: array, items: { type: integer, format: int64 } }
+
+    # ---- english1000h ----
+    English1000hKeyPhrase:
+      type: object
+      required: [term, phonetic, meaning, example]
+      properties:
+        term: { type: string }
+        phonetic: { type: string }
+        meaning: { type: string }
+        example: { type: string }
+    English1000hAudioClip:
+      type: object
+      required: [label, accent, asset_path]
+      properties:
+        label: { type: string }
+        accent: { type: string }
+        asset_path: { type: string }
+    English1000hLessonCatalogItem:
+      type: object
+      required: [path, section, group, title, order, completed, read_minutes]
+      properties:
+        path: { type: string }
+        section: { type: string }
+        group: { type: string }
+        title: { type: string }
+        order: { type: integer }
+        completed: { type: boolean }
+        read_minutes: { type: integer }
+        last_read_at: { type: string, format: date-time, nullable: true }
+    English1000hLessonSection:
+      type: object
+      required: [id, title, description, total_count, completed_count, items]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        total_count: { type: integer }
+        completed_count: { type: integer }
+        items: { type: array, items: { $ref: "#/components/schemas/English1000hLessonCatalogItem" } }
+    English1000hProgressSummary:
+      type: object
+      required: [total_minutes, total_hours, target_hours, progress_percent, next_milestone_hours, completed_lessons, total_lessons, completed_drills, total_drills, streak_days]
+      properties:
+        total_minutes: { type: integer }
+        total_hours: { type: number }
+        target_hours: { type: integer }
+        progress_percent: { type: number }
+        next_milestone_hours: { type: integer }
+        completed_lessons: { type: integer }
+        total_lessons: { type: integer }
+        completed_drills: { type: integer }
+        total_drills: { type: integer }
+        streak_days: { type: integer }
+    English1000hOverview:
+      type: object
+      required: [repo, repo_url, installed, vendor_hint, summary, sections]
+      properties:
+        repo: { type: string }
+        repo_url: { type: string }
+        installed: { type: boolean }
+        vendor_hint: { type: string }
+        summary: { $ref: "#/components/schemas/English1000hProgressSummary" }
+        sections: { type: array, items: { $ref: "#/components/schemas/English1000hLessonSection" } }
+    English1000hLessonDetail:
+      type: object
+      required: [path, section, group, title, content_markdown, audios, images, completed, read_minutes, notes]
+      properties:
+        path: { type: string }
+        section: { type: string }
+        group: { type: string }
+        title: { type: string }
+        content_markdown: { type: string }
+        audios: { type: array, items: { $ref: "#/components/schemas/English1000hAudioClip" } }
+        images: { type: array, items: { type: string } }
+        completed: { type: boolean }
+        read_minutes: { type: integer }
+        notes: { type: string }
+        last_read_at: { type: string, format: date-time, nullable: true }
+    English1000hLessonProgressInput:
+      type: object
+      required: [lesson_path]
+      properties:
+        lesson_path: { type: string, maxLength: 512 }
+        completed: { type: boolean }
+        add_minutes: { type: integer, minimum: 0, maximum: 600 }
+        notes: { type: string }
+        log_to_learning: { type: boolean }
+    English1000hDrill:
+      type: object
+      required: [id, user_id, title, chinese_draft, written_english, spoken_english, active_text, key_phrases, model_used, practice_minutes, shadow_count, status, notes, learning_log_id, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        title: { type: string }
+        chinese_draft: { type: string }
+        written_english: { type: string }
+        spoken_english: { type: string }
+        active_text: { type: string }
+        key_phrases: { type: array, items: { $ref: "#/components/schemas/English1000hKeyPhrase" } }
+        model_used: { type: string }
+        practice_minutes: { type: integer }
+        shadow_count: { type: integer }
+        status: { type: string, enum: [draft, practicing, completed] }
+        notes: { type: string }
+        learning_log_id: { type: integer, format: int64 }
+        practiced_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    English1000hDrillInput:
+      type: object
+      properties:
+        title: { type: string, maxLength: 160 }
+        chinese_draft: { type: string }
+        written_english: { type: string }
+        spoken_english: { type: string }
+        active_text: { type: string }
+        key_phrases: { type: array, items: { $ref: "#/components/schemas/English1000hKeyPhrase" } }
+        model_used: { type: string }
+        status: { type: string, enum: [draft, practicing, completed] }
+        notes: { type: string }
+    English1000hRewriteInput:
+      type: object
+      required: [chinese_draft]
+      properties:
+        chinese_draft: { type: string, minLength: 4, maxLength: 2000 }
+        model: { type: string, maxLength: 192 }
+        topic: { type: string, maxLength: 128 }
+    English1000hRewriteResult:
+      type: object
+      required: [model, written_english, spoken_english, key_phrases]
+      properties:
+        model: { type: string }
+        written_english: { type: string }
+        spoken_english: { type: string }
+        key_phrases: { type: array, items: { $ref: "#/components/schemas/English1000hKeyPhrase" } }
+    English1000hCheckinInput:
+      type: object
+      required: [duration_minutes]
+      properties:
+        duration_minutes: { type: integer, minimum: 1, maximum: 600 }
+        shadow_count: { type: integer, minimum: 0, maximum: 500 }
+        mark_completed: { type: boolean }
+        summary: { type: string }
+    English1000hQuickAddVocabInput:
+      type: object
+      required: [term, meaning]
+      properties:
+        term: { type: string, maxLength: 128 }
+        meaning: { type: string, maxLength: 512 }
+        phonetic: { type: string, maxLength: 128 }
+        example: { type: string, maxLength: 1024 }
+        book_id: { type: integer, format: int64, nullable: true }
+        tags: { type: array, items: { type: string } }

@@ -39,6 +39,12 @@ func TestUpDownRoundTrip(t *testing.T) {
 	assert.True(t, db.Migrator().HasTable("language_vocab_book_items"))
 	assert.True(t, db.Migrator().HasTable("language_vocab_item_tags"))
 	assert.True(t, db.Migrator().HasTable("textbooks"))
+	assert.True(t, db.Migrator().HasTable("english_1000h_lesson_progress"))
+	assert.True(t, db.Migrator().HasTable("english_1000h_drills"))
+	require.NoError(t, m.Down())
+	assert.False(t, db.Migrator().HasTable("english_1000h_lesson_progress"))
+	assert.False(t, db.Migrator().HasTable("english_1000h_drills"))
+	assert.True(t, db.Migrator().HasTable("textbooks"))
 	require.NoError(t, m.Down())
 	assert.False(t, db.Migrator().HasTable("textbooks"))
 	assert.True(t, db.Migrator().HasTable("language_vocab_books"))
@@ -179,10 +185,43 @@ func TestChinaTextbooksMigration(t *testing.T) {
 			"file_size_bytes": 1024, "part_count": 1, "current_page": 1, "total_pages": 120,
 			"notes": "", "tags": "小学,数学", "created_at": now, "updated_at": now,
 		}).Error)
-		require.NoError(t, m.Down())
+		require.NoError(t, m.DownTo("20261201_0009_vocab_books_and_tags"))
 		require.False(t, db.Migrator().HasTable("textbooks"))
 		require.True(t, db.Migrator().HasTable("language_vocab_books"))
 	}
 	require.NoError(t, m.Up())
 	require.True(t, db.Migrator().HasTable("textbooks"))
+}
+
+func TestEnglish1000hMigration(t *testing.T) {
+	db, err := database.Open(config.DatabaseConfig{Driver: "sqlite", DSN: ":memory:", LogLevel: "silent"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close(db) })
+	m := migration.New(db)
+	require.NoError(t, m.UpTo("20261202_0010_china_textbooks"))
+	now := time.Now()
+	for range 2 {
+		require.NoError(t, m.Up())
+		require.True(t, db.Migrator().HasTable("english_1000h_lesson_progress"))
+		require.True(t, db.Migrator().HasTable("english_1000h_drills"))
+		require.NoError(t, db.Table("english_1000h_lesson_progress").Create(map[string]any{
+			"id": 1, "user_id": 9, "lesson_path": "1000-hours/sounds-of-american-english/0-intro.md",
+			"section": "sounds", "title": "语音塑造", "completed": true, "read_minutes": 15,
+			"notes": "重读 schwa", "last_read_at": now, "created_at": now, "updated_at": now,
+		}).Error)
+		require.NoError(t, db.Table("english_1000h_drills").Create(map[string]any{
+			"id": 1, "user_id": 9, "title": "早间口语打卡", "chinese_draft": "我想练习工作汇报。",
+			"written_english": "I want to practice project updates.", "spoken_english": "I'm working on my standup updates.",
+			"active_text": "I'm working on my standup updates.", "key_phrases_json": "[]",
+			"model_used": "stub/model", "practice_minutes": 20, "shadow_count": 3, "status": "practicing",
+			"notes": "", "learning_log_id": 0, "practiced_at": now, "created_at": now, "updated_at": now,
+		}).Error)
+		require.NoError(t, m.Down())
+		require.False(t, db.Migrator().HasTable("english_1000h_lesson_progress"))
+		require.False(t, db.Migrator().HasTable("english_1000h_drills"))
+		require.True(t, db.Migrator().HasTable("textbooks"))
+	}
+	require.NoError(t, m.Up())
+	require.True(t, db.Migrator().HasTable("english_1000h_lesson_progress"))
+	require.True(t, db.Migrator().HasTable("english_1000h_drills"))
 }

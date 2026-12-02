@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/all3n/alcor-learn/server/internal/modules/auth"
 	"github.com/all3n/alcor-learn/server/internal/modules/content"
 	"github.com/all3n/alcor-learn/server/internal/modules/dashboard"
+	"github.com/all3n/alcor-learn/server/internal/modules/english1000h"
 	"github.com/all3n/alcor-learn/server/internal/modules/knowledge"
 	"github.com/all3n/alcor-learn/server/internal/modules/language"
 	"github.com/all3n/alcor-learn/server/internal/modules/learning"
@@ -44,10 +46,11 @@ type Services struct {
 	Mastery   mastery.Service
 	Plugins   plugins.Service
 	Content   content.Service
-	AI        *ai.Service
-	Study     *study.Service
-	Speech    *speech.Service
-	Textbooks textbook.Service
+	AI           *ai.Service
+	Study        *study.Service
+	Speech       *speech.Service
+	Textbooks    textbook.Service
+	English1000h english1000h.Service
 }
 
 // App holds the wired application.
@@ -70,6 +73,7 @@ type Option func(*appOptions)
 type appOptions struct {
 	datasetFetcher  language.DatasetFetcher
 	textbookFetcher textbook.TextbookFetcher
+	english1000hLLM english1000h.LLMCompleter
 }
 
 // WithLanguageDatasetFetcher overrides the remote dataset fetcher used by the language module.
@@ -80,6 +84,11 @@ func WithLanguageDatasetFetcher(f language.DatasetFetcher) Option {
 // WithTextbookFetcher overrides the remote ChinaTextbook fetcher used by the textbook module.
 func WithTextbookFetcher(f textbook.TextbookFetcher) Option {
 	return func(o *appOptions) { o.textbookFetcher = f }
+}
+
+// WithEnglish1000hLLM overrides the LLM completer used by english1000h in tests.
+func WithEnglish1000hLLM(c english1000h.LLMCompleter) Option {
+	return func(o *appOptions) { o.english1000hLLM = c }
 }
 
 // New wires the application. It does not run migrations.
@@ -124,10 +133,22 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger, opts ...Option) *
 	aiService := ai.NewService(ai.NewRepository(db), tx, cfg, ai.ContextBuilder{Users: users, Dashboard: dash, Languages: lang, Knowledge: know, Mastery: mast}, ai.LearningWriter{Learning: learn, Knowledge: know}, ai.Client{}, ai.KnowledgePlans{Knowledge: know})
 	studyService := study.NewService(study.NewRepository(db), tx, cfg, study.ContextBuilder{Knowledge: know, Users: users}, know, learn, ai.Client{})
 	speechService := speech.NewService(speech.NewRepository(db), cfg.Speech, language.NewRepository(db), speech.NewProviders(cfg.Speech, nil))
+	var llmCompleter english1000h.LLMCompleter = ai.Client{}
+	if ao.english1000hLLM != nil {
+		llmCompleter = ao.english1000hLLM
+	}
+	e1000hService := english1000h.NewService(
+		english1000h.NewRepository(db),
+		cfg,
+		llmCompleter,
+		english1000hLearningAdapter{learning: learn},
+		english1000hVocabAdapter{lang: lang},
+		english1000h.WithVendorDir(config.ResolveVendorDir(cfg.Datasets.VendorDir)),
+	)
 
 	a := &App{
 		Config: cfg, DB: db, Logger: logger, Tokens: tokens,
-		Services: Services{Users: users, Knowledge: know, Language: lang, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService, AI: aiService, Study: studyService, Speech: speechService, Textbooks: textbooks},
+		Services: Services{Users: users, Knowledge: know, Language: lang, Learning: learn, Mastery: mast, Plugins: pluginService, Content: contentService, AI: aiService, Study: studyService, Speech: speechService, Textbooks: textbooks, English1000h: e1000hService},
 		graph:    graph, dash: dash, contentRunner: contentRunner, pluginUpdater: pluginUpdater,
 	}
 	// Register new modules here.
@@ -137,6 +158,7 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger, opts ...Option) *
 		knowledge.NewModule(know, graph),
 		study.NewModule(studyService),
 		language.NewModule(lang),
+		english1000h.NewModule(e1000hService),
 		speech.NewModule(speechService),
 		textbook.NewModule(textbooks),
 		learning.NewModule(learn),
@@ -189,6 +211,49 @@ func (a textbookLearningAdapter) CreateReadingLog(ctx context.Context, userID ui
 		ResourceURL:     resourceURL,
 		PointIDs:        pointIDs,
 	})
+}
+
+type english1000hLearningAdapter struct{ learning learning.Service }
+
+func (a english1000hLearningAdapter) CreateStudyLog(ctx context.Context, userID uint64, logType, title string, durationMinutes int, content, resourceURL string) (uint64, error) {
+	created, err := a.learning.Create(ctx, userID, learning.LogInput{
+		Title:           title,
+		Type:            logType,
+		DurationMinutes: durationMinutes,
+		Content:         content,
+		ResourceURL:     resourceURL,
+	})
+	if err != nil {
+		return 0, err
+	}
+	return created.ID, nil
+}
+
+type english1000hVocabAdapter struct{ lang language.Service }
+
+func (a english1000hVocabAdapter) QuickAddEnglishVocab(ctx context.Context, userID uint64, in english1000h.QuickAddVocabInput) (any, error) {
+	var bookIDs []uint64
+	if in.BookID != nil && *in.BookID > 0 {
+		bookIDs = []uint64{*in.BookID}
+	}
+	req := language.VocabInput{
+		LanguageCode: "en",
+		Term:         in.Term,
+		Phonetic:     in.Phonetic,
+		Meaning:      in.Meaning,
+		Example:      in.Example,
+		Topic:        "1000小时",
+		Tags:         in.Tags,
+		BookIDs:      bookIDs,
+	}
+	item, err := a.lang.CreateVocab(ctx, userID, req)
+	if errors.Is(err, language.ErrProfileNotFound) {
+		if _, pErr := a.lang.SaveProfile(ctx, userID, "en", language.ProfileInput{LanguageCode: "en"}); pErr != nil {
+			return nil, pErr
+		}
+		return a.lang.CreateVocab(ctx, userID, req)
+	}
+	return item, err
 }
 
 func (a *App) RunBackground(ctx context.Context) error {
