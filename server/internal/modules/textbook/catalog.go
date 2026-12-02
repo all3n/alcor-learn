@@ -73,7 +73,7 @@ func ParseGitHubTree(data []byte) ([]CatalogBook, error) {
 	return buildCatalogFromBlobs(blobs), nil
 }
 
-// ParseGitLsTree parses `git ls-tree -r -l HEAD` output into normalized CatalogBook entries.
+// ParseGitLsTree parses `git ls-tree -r [-l] HEAD` output into normalized CatalogBook entries.
 func ParseGitLsTree(data []byte) ([]CatalogBook, error) {
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
@@ -85,10 +85,13 @@ func ParseGitLsTree(data []byte) ([]CatalogBook, error) {
 			continue
 		}
 		meta := strings.Fields(line[:tabIdx])
-		if len(meta) < 4 || meta[1] != "blob" {
+		if len(meta) < 3 || meta[1] != "blob" {
 			continue
 		}
-		size, _ := strconv.ParseInt(meta[3], 10, 64)
+		var size int64
+		if len(meta) >= 4 {
+			size, _ = strconv.ParseInt(meta[3], 10, 64)
+		}
 		relPath := unquoteGitPath(line[tabIdx+1:])
 		blobs = append(blobs, rawBlob{Path: relPath, Size: size})
 	}
@@ -439,7 +442,8 @@ func LoadCatalogIndex(vendorDir string) (*CatalogIndexFile, error) {
 
 	gitDir := filepath.Join(repoRoot, ".git")
 	if info, err := os.Stat(gitDir); err == nil && info.IsDir() {
-		cmd := exec.Command("git", "-c", "core.quotePath=false", "-C", repoRoot, "ls-tree", "-r", "-l", "HEAD")
+		// Omit -l so a --filter=blob:none promisor clone reads trees purely locally without fetching 43 GB of blobs.
+		cmd := exec.Command("git", "-c", "core.quotePath=false", "-C", repoRoot, "ls-tree", "-r", "HEAD")
 		out, err := cmd.Output()
 		if err == nil {
 			books := buildCatalogFromLsOutput(out)
