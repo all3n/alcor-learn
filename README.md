@@ -47,6 +47,9 @@ make build VERSION=v0.1.0
   - 执行 `make vendor-datasets`（即 `scripts/sync-vendor-datasets.sh`）可将 `lilinji/English` 与 `Badestrand/russian-dictionary` 通过 `git clone --depth=1 --single-branch` 浅克隆到 `data/vendor/<owner>/<repo>`（`data/` 已加入 `.gitignore`，不进入版本管理）。
   - 可通过配置 `datasets.vendor_dir`（或环境变量 `ALCOR_DATASETS_VENDOR_DIR`）指定词库目录，默认 `data/vendor`（在 `server/` 子目录运行 `make dev-server` 时自动识别 `../data/vendor`）。
   - 本地克隆就绪后，前端“词书库与开源词表导入中心”可直接按分类筛选、搜索 960+ 本本地词书一键导入；即使通过 GitHub 链接导入，后端也会优先从本地 `data/vendor` 零公网流量读取。
+- **《一千小时》&《人人都能用英语》整合（[`ZuodaoTech/everyone-can-use-english`](https://github.com/ZuodaoTech/everyone-can-use-english)）**：
+  - `make vendor-datasets` 采用 Git 稀疏浅检出（`--depth=1 --single-branch --filter=blob:none --sparse`）仅同步教程 Markdown 与美语发音音图素材（`1000-hours/`、`book/`、`new-edition-drafts/`，跳过 `enjoy/` 客户端源码）到 `data/vendor/ZuodaoTech/everyone-can-use-english/`。
+  - 在「语言学习（英语）」页内提供专属标签页 **“一千小时 & 人人都能用英语”**：内置 124 篇章节与 48 课《美语语音塑造》（支持 IPA 音标胶囊、舌位/口型 SVG 图解与英美男女原声 MP3 播放），以及 **1000h 跟读训练台**（“说自己想说的话”中文想法 AI 转书面与地道口语双版本、核心短语一键收入英语词库并打标 `1000小时`、逐句联动 TTS 发音与浏览器本地 `MediaRecorder` 录音对比回放、1000 小时里程碑打卡并同步学习记录）。
 
 ## 中国教材库与按需 PDF 阅读（TapXWorld/ChinaTextbook）
 

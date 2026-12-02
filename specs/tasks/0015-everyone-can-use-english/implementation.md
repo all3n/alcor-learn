@@ -14,4 +14,9 @@
   - 运行 `make gen` 生成最新 `web/src/api/schema.d.ts`，并在 `web/src/api/client.ts` 新增 `/language/1000h/*` 接口与鉴权 Blob 拉取方法 `english1000hAssetBlob`。
   - 创建纯辅助逻辑 `web/src/english1000hModel.ts` 与单元测试 `web/scripts/test-english-1000h.mjs`，接入 `web/package.json` 与 `Makefile`。
   - 实现 `web/src/english1000h.tsx`（1000h 里程碑仪表盘、音标与原声 MP3/SVG 图解安全阅读器、AI 中文想法双语改写、逐句 TTS 发音 + 本地 `MediaRecorder` 录音对比、一键收词入词本与打卡记账），并挂载至 `web/src/language.tsx` 英语语种 Tab。
+- 2026-12-03（Checkpoint 3）：
+  - 完成 `make test` 全仓回归与 `make build VERSION=test-english-1000h` 单二进制构建。
+  - 运行 `./scripts/sync-vendor-datasets.sh` 成功稀疏同步 `ZuodaoTech/everyone-can-use-english` 至 `data/vendor/ZuodaoTech/everyone-can-use-english/`（仅保留 `1000-hours/`、`book/`、`new-edition-drafts/`，跳过 `enjoy/`）。
+  - 启动单二进制 `./bin/alcor serve` 对接真实 `data/vendor/` 完成全链路 E2E 验收并补充 `README.md` 与规格验证文档。
+
 
