@@ -48,6 +48,14 @@ make build VERSION=v0.1.0
   - 可通过配置 `datasets.vendor_dir`（或环境变量 `ALCOR_DATASETS_VENDOR_DIR`）指定词库目录，默认 `data/vendor`（在 `server/` 子目录运行 `make dev-server` 时自动识别 `../data/vendor`）。
   - 本地克隆就绪后，前端“词书库与开源词表导入中心”可直接按分类筛选、搜索 960+ 本本地词书一键导入；即使通过 GitHub 链接导入，后端也会优先从本地 `data/vendor` 零公网流量读取。
 
+## 中国教材库与按需 PDF 阅读（TapXWorld/ChinaTextbook）
+
+侧栏“教材库”（`/textbooks`）集成了开源项目 [`TapXWorld/ChinaTextbook`](https://github.com/TapXWorld/ChinaTextbook)（覆盖小学、小学五•四学制、初中、初中五•四学制、高中、大学教材与数学刷题资料，共约 2,061 本独立 PDF 教材、43.4 GB 原始仓），采用**零全量拉取 + 单本按需缓存 + 内置阅读**架构：
+
+- **零冗余目录索引**：`make vendor-datasets` 使用 `git clone --depth=1 --single-branch --filter=blob:none --no-checkout` 为 `TapXWorld/ChinaTextbook` 仅同步零 PDF 体积的 Git 元数据（仅约 1.2 MB，包含生成的 `.alcor-index.json` 缓存），或在“教材库 -> ChinaTextbook 目录库”一键从 GitHub Trees API 刷新约 150 KB 索引。
+- **按需下载与分片自动合并**：按学段、学科、出版社/版本与关键词级联检索并导入单本教材（可选择仅收藏或立即缓存到本地 `data/vendor/TapXWorld/ChinaTextbook/pdfs/`）；针对仓库中 182 本因超过 50 MB 而拆分为 `*.pdf_merge_folder/*.pdf.1/.pdf.2...` 的教材，下载时自动按数字顺序流式拼接并校验 PDF 魔数，家庭多成员导入同一本教材直接复用本地缓存。
+- **内置 PDF 阅读器与学习档案联动**：支持上传本地 PDF（最大 100 MiB）、HTTP `Range` 分段流式加载与鉴权 `Blob` 内嵌预览、记录页码书签与读书笔记、释放本地磁盘缓存（保留进度与笔记）、关联知识图谱领域，以及一键记入学习记录与热力图统计（家庭只读视角允许阅读已缓存 PDF，写操作受权限拦截）。
+
 ## 多语言发音
 
 “语言学习”页支持按学习者、语言分别选择发音渠道、地区音色和 0.5–2.0 倍语速。点击词库中的单词或例句可朗读，顶部“发音与听读”支持短句试听、停止、保存本语言设置。切换语言、学习者或离开页面时停止播放；播放失败后可重试或主动切换渠道，不会自动将文本发送给另一个云服务。
