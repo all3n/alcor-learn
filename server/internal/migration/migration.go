@@ -33,6 +33,7 @@ func all() []*gormigrate.Migration {
 		m20261201_0007TargetedAIPlans(),
 		m20261201_0008LanguageSpeech(),
 		m20261201_0009VocabBooksAndTags(),
+		m20261202_0010ChinaTextbooks(),
 	}
 }
 
