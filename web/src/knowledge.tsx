@@ -20,6 +20,7 @@ import {
 } from './knowledge-map'
 import { KnowledgeDetail } from './knowledge-detail'
 import { parseKnowledgeTab, parsePoint, type KnowledgeTab } from './study-plan'
+import { parsePositiveInt } from './dashboard-navigation'
 
 type NavigationNode = { key: string; title: string; children: NavigationNode[] }
 
@@ -33,9 +34,10 @@ export default function KnowledgePage() {
 function KnowledgeWorkspace() {
   const { activeUser } = useAuth()
   const [params, setParams] = useSearchParams()
+  const requestedDomain = parsePositiveInt(params.get('domain'))
   const [detailTab, setDetailTab] = useState<KnowledgeTab>('read')
   const [navigationError, setNavigationError] = useState('')
-  const [domainId, setDomainId] = useState<number>()
+  const [domainId, setDomainId] = useState<number | undefined>(requestedDomain)
   const [mode, setMode] = useState('层级脑图')
   const [expandedByDomain, setExpandedByDomain] = useState<Record<string, string[]>>({})
   const [pinnedByDomain, setPinnedByDomain] = useState<Record<string, string[]>>({})
@@ -118,6 +120,19 @@ function KnowledgeWorkspace() {
 
   const requestedPoint = params.get('point')
   const requestedTab = params.get('tab')
+  useEffect(() => {
+    if (requestedDomain !== undefined) {
+      setDomainId(requestedDomain)
+    }
+  }, [requestedDomain])
+  useEffect(() => {
+    if (domainId === undefined || !domains.data) return
+    if (!domains.data.some(d => d.id === domainId)) {
+      setNavigationError('该知识领域不存在或当前学习者无法访问，已展示全部领域。')
+      setDomainId(undefined)
+      setParams(previous => { const next = new URLSearchParams(previous); next.delete('domain'); return next }, { replace: true })
+    }
+  }, [domainId, domains.data, setParams])
   useEffect(() => {
     if (requestedPoint === null || !graph.data) return
     const id = parsePoint(requestedPoint)
@@ -244,7 +259,18 @@ function KnowledgeWorkspace() {
         allowClear
         placeholder="全部领域"
         value={domainId}
-        onChange={value => { setDomainId(value); setSelected(undefined); setFocusSubgraph(false); setOpen(false) }}
+        onChange={value => {
+          setDomainId(value)
+          setSelected(undefined)
+          setFocusSubgraph(false)
+          setOpen(false)
+          setParams(previous => {
+            const next = new URLSearchParams(previous)
+            if (value) next.set('domain', String(value))
+            else next.delete('domain')
+            return next
+          }, { replace: true })
+        }}
         options={domains.data?.map(domain => ({ value: domain.id, label: domain.name }))}
         style={{ minWidth: 180 }}
       />

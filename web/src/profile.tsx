@@ -13,6 +13,7 @@ import dayjs from 'dayjs'
 import { api, ApiError, type Domain, type LinkedAccount, type Point, type ShareLink, type User } from './api/client'
 import { KnowledgeImagesEditor } from './knowledge-visual'
 import { useAuth } from './auth'
+import { parseProfileTab } from './dashboard-navigation'
 
 const { Title, Paragraph, Text } = Typography
 
@@ -49,6 +50,8 @@ function PageTitle({ title, description, action }: { title: string; description:
 export function ProfileFamilyPage() {
   const { user, activeUser, actAsPermission, canWrite, refreshAuth, switchPerspective } = useAuth()
   const { message } = AntApp.useApp()
+  const [params, setParams] = useSearchParams()
+  const activeTab = parseProfileTab(params.get('tab'))
   const queryClient = useQueryClient()
   const [profileForm] = Form.useForm()
   const [childForm] = Form.useForm()
@@ -281,6 +284,8 @@ export function ProfileFamilyPage() {
     />
 
     <Tabs
+      activeKey={activeTab}
+      onChange={(key) => setParams({ tab: key }, { replace: true })}
       items={[
         {
           key: 'profile',
