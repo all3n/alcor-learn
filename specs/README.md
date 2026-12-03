@@ -48,6 +48,10 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | 多语言、多渠道发音 | verified | [0011-multilingual-pronunciation](tasks/0011-multilingual-pronunciation/README.md) |
 | 语言学习单词本、开源词库直导与自定义标签体系 | verified | [0012-vocabulary-books-and-tags](tasks/0012-vocabulary-books-and-tags/README.md) |
 | 本地 data/vendor 外部开源词库浅克隆管理与离线直连浏览导入 | verified | [0013-local-vendor-datasets](tasks/0013-local-vendor-datasets/README.md) |
+| 中国教材库（TapXWorld/ChinaTextbook 按需导入与本地阅读） | verified | [0014-china-textbook-library](tasks/0014-china-textbook-library/README.md) |
+| ZuodaoTech/everyone-can-use-english 深度整合（《一千小时》《人人都能用英语》与跟读训练工作台） | verified | [0015-everyone-can-use-english](tasks/0015-everyone-can-use-english/README.md) |
+| 知识点关联按需展开、聚焦子图与个人关系维护 | verified | [0016-knowledge-relation-expansion](tasks/0016-knowledge-relation-expansion/README.md) |
+| 学习概览全量可点击跳转详情与目标页筛选联动 | verified | [0017-dashboard-click-navigation](tasks/0017-dashboard-click-navigation/README.md) |
 
 ## 新任务流程
 
