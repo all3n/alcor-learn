@@ -15,7 +15,7 @@ import { useAuth } from './auth'
 import { KnowledgeImageAdmin } from './knowledge-visual'
 import {
   computeUnlearnedPoints, dashboardLinks, filterMasteriesByLevel, parseBoolFlag,
-  parseMasteryLevel, parsePositiveInt, type MasteryLevel,
+  parseMasteryLevel, parsePositiveInt, resolvePieLevel, resolveRadarDomainId, type MasteryLevel,
 } from './dashboard-navigation'
 
 const { Title, Text, Paragraph } = Typography
@@ -32,7 +32,7 @@ function errorText(error: unknown) {
   return error instanceof ApiError ? error.message : '操作失败，请稍后重试'
 }
 
-function PageTitle({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
+function PageTitle({ title, description, action }: { title: string; description: React.ReactNode; action?: React.ReactNode }) {
   return <div className="page-title"><div><Title level={2}>{title}</Title><Paragraph>{description}</Paragraph></div>{action}</div>
 }
 
@@ -65,21 +65,52 @@ export function LoginPage() {
 
 export function DashboardPage() {
   const { activeUser } = useAuth()
+  const navigate = useNavigate()
   const { data, isLoading } = useQuery({ queryKey: ['overview', activeUser?.id], queryFn: api.overview })
   const languages = useQuery({ queryKey: ['language-overview', activeUser?.id], queryFn: api.languageOverview })
+  const pointOptions = useQuery({ queryKey: ['point-options', activeUser?.id], queryFn: () => api.pointOptions() })
   if (isLoading) return <div className="page-loading">正在整理学习档案…</div>
   if (!data) return <Empty description="暂无概览数据" />
+
+  const pointMap = new Map(pointOptions.data?.map((p) => [p.id, p]))
+  const domainMap = new Map(data.domains.map((d) => [d.domain_id, d]))
   const focusSet = new Set(activeUser?.focus_domain_ids || [])
   const focusedDomains = focusSet.size > 0 ? data.domains.filter((d) => focusSet.has(d.domain_id)) : data.domains
   const radarDomains = focusedDomains.length > 0 ? focusedDomains : data.domains
   const radar = {
     tooltip: {},
-    radar: { indicator: radarDomains.map((item) => ({ name: item.name, max: 100 })), splitNumber: 4, axisName: { color: '#475569' } },
-    series: [{ type: 'radar', data: [{ value: radarDomains.map((item) => item.avg_mastery), name: '掌握度', areaStyle: { color: 'rgba(15,118,110,.22)' }, lineStyle: { color: '#0f766e' }, itemStyle: { color: '#0f766e' } }] }],
+    radar: {
+      triggerEvent: true,
+      indicator: radarDomains.map((item) => ({ name: item.name, max: 100 })),
+      splitNumber: 4,
+      axisName: { color: '#475569' },
+    },
+    series: [{
+      type: 'radar',
+      data: [{
+        value: radarDomains.map((item) => item.avg_mastery),
+        name: '掌握度',
+        areaStyle: { color: 'rgba(15,118,110,.22)' },
+        lineStyle: { color: '#0f766e' },
+        itemStyle: { color: '#0f766e' },
+      }],
+    }],
   }
+  const levelNames = levelMeta.map((meta) => meta.name)
   const distribution = {
     tooltip: { trigger: 'item' },
-    series: [{ type: 'pie', radius: ['55%', '78%'], label: { formatter: '{b}\n{c}' }, data: levelMeta.map((meta, level) => ({ name: meta.name, value: data.level_distribution[String(level)] || 0, itemStyle: { color: meta.color } })) }],
+    series: [{
+      type: 'pie',
+      radius: ['55%', '78%'],
+      label: { formatter: '{b}\n{c}' },
+      cursor: 'pointer',
+      data: levelMeta.map((meta, level) => ({
+        name: meta.name,
+        level,
+        value: data.level_distribution[String(level)] || 0,
+        itemStyle: { color: meta.color },
+      })),
+    }],
   }
   const profileSummary = [
     activeUser?.display_name || activeUser?.username,
@@ -87,42 +118,294 @@ export function DashboardPage() {
     activeUser?.grade_or_title || '',
     activeUser?.learning_goal ? `目标：${activeUser.learning_goal}` : '关注知识覆盖、掌握变化和今天需要处理的复习。',
   ].filter(Boolean).join(' · ')
+
+  const metricCards = [
+    {
+      key: 'avg-mastery',
+      to: dashboardLinks.mastery(),
+      hint: '查看掌握度明细',
+      stat: <Statistic title="平均掌握度" value={data.avg_mastery} suffix="%" precision={1} />,
+    },
+    {
+      key: 'due-reviews',
+      to: dashboardLinks.mastery({ due: true }),
+      hint: '查看待复习清单',
+      stat: <Statistic title="待复习" value={data.due_reviews} prefix={<ClockCircleOutlined />} />,
+    },
+    {
+      key: 'weekly-learning',
+      to: dashboardLinks.learning(),
+      hint: '查看学习记录',
+      stat: <Statistic title="本周学习" value={data.learning.minutes_7d} suffix="分钟" />,
+    },
+    {
+      key: 'covered-points',
+      to: dashboardLinks.graph(),
+      hint: '打开知识图谱',
+      stat: <Statistic title="已覆盖知识点" value={data.tracked_points} suffix={`/ ${data.total_points}`} />,
+    },
+  ]
+
   return <>
-    <PageTitle title={`学习概览 · ${activeUser?.display_name || activeUser?.username || ''}`} description={profileSummary} />
+    <PageTitle
+      title={`学习概览 · ${activeUser?.display_name || activeUser?.username || ''}`}
+      description={
+        <button
+          type="button"
+          className="dashboard-profile-link"
+          onClick={() => navigate(dashboardLinks.profile('profile'))}
+        >
+          <span>{profileSummary}</span>
+          <RightOutlined />
+        </button>
+      }
+      action={
+        <Space wrap>
+          <Button size="small" onClick={() => navigate(dashboardLinks.profile('profile'))}>个人档案</Button>
+          <Button size="small" onClick={() => navigate(dashboardLinks.profile('subjects'))}>关注领域</Button>
+        </Space>
+      }
+    />
     <div className="metric-grid">
-      <Statistic title="平均掌握度" value={data.avg_mastery} suffix="%" precision={1} />
-      <Statistic title="待复习" value={data.due_reviews} prefix={<ClockCircleOutlined />} />
-      <Statistic title="本周学习" value={data.learning.minutes_7d} suffix="分钟" />
-      <Statistic title="已覆盖知识点" value={data.tracked_points} suffix={`/ ${data.total_points}`} />
+      {metricCards.map((card) => (
+        <button
+          key={card.key}
+          type="button"
+          className="metric-card"
+          onClick={() => navigate(card.to)}
+        >
+          {card.stat}
+          <span className="metric-card-hint">{card.hint} <RightOutlined /></span>
+        </button>
+      ))}
     </div>
     <Row gutter={[20, 20]} className="dashboard-grid">
-      <Col xs={24} xl={14}><section className="panel"><div className="section-heading"><Title level={4}>领域掌握画像</Title><Text type="secondary">按已评估知识点计算</Text></div>{radarDomains.length ? <ReactECharts option={radar} className="chart-lg" /> : <Empty description="可前往“个人与家庭”一键启用少儿/成人学科模板" />}</section></Col>
-      <Col xs={24} xl={10}><section className="panel"><div className="section-heading"><Title level={4}>掌握等级</Title><Text type="secondary">共 {data.total_points} 个知识点</Text></div><ReactECharts option={distribution} className="chart-lg" /></section></Col>
-      <Col xs={24} lg={12}><section className="panel"><div className="section-heading"><Title level={4}>到期复习</Title><Text type="secondary">按计划时间排序</Text></div>{data.due_list.length ? <div className="compact-list">{data.due_list.map((item) => <div key={item.point_id}><span><CheckCircleOutlined /> 知识点 #{item.point_id}</span><Tag color={levelMeta[item.level].color}>{levelMeta[item.level].name} · {item.effective_score.toFixed(0)}%</Tag></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前没有到期复习" />}</section></Col>
-      <Col xs={24} lg={12}><section className="panel"><div className="section-heading"><Title level={4}>近期学习</Title><Text type="secondary">连续学习 {data.learning.streak_days} 天</Text></div>{data.recent_logs.length ? <div className="compact-list">{data.recent_logs.map((item) => <div key={item.id}><span><strong>{item.title}</strong><small>{dayjs(item.studied_at).format('MM月DD日')} · {item.duration_minutes} 分钟</small></span><Tag>{logTypes.find((x) => x.value === item.type)?.label}</Tag></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有学习记录" />}</section></Col>
+      <Col xs={24} xl={14}>
+        <section className="panel">
+          <div className="section-heading">
+            <Title level={4}>领域掌握画像</Title>
+            <Space size={4}>
+              <Button type="link" size="small" onClick={() => navigate(dashboardLinks.profile('subjects'))}>关注领域</Button>
+              <Button type="link" size="small" onClick={() => navigate(dashboardLinks.graph())}>打开图谱 <RightOutlined /></Button>
+            </Space>
+          </div>
+          {radarDomains.length ? (
+            <>
+              <ReactECharts
+                option={radar}
+                className="chart-lg"
+                onEvents={{
+                  click: (params: Record<string, unknown>) => {
+                    const id = resolveRadarDomainId(params, radarDomains)
+                    navigate(id ? dashboardLinks.graph({ domainId: id }) : dashboardLinks.graph())
+                  },
+                }}
+              />
+              <div className="dashboard-chip-list" aria-label="快速进入各领域图谱">
+                {radarDomains.map((item) => (
+                  <button
+                    key={item.domain_id}
+                    type="button"
+                    className="dashboard-chip"
+                    onClick={() => navigate(dashboardLinks.graph({ domainId: item.domain_id }))}
+                  >
+                    <span className="color-dot" style={{ background: item.color || '#0f766e' }} />
+                    <span>{item.name}</span>
+                    <small>{item.avg_mastery.toFixed(0)}% · {item.tracked_count}/{item.point_count}</small>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <Empty description="暂未配置关注领域">
+              <Button type="primary" size="small" onClick={() => navigate(dashboardLinks.profile('subjects'))}>
+                前往“个人与家庭”启用学科模板
+              </Button>
+            </Empty>
+          )}
+        </section>
+      </Col>
+      <Col xs={24} xl={10}>
+        <section className="panel">
+          <div className="section-heading">
+            <Title level={4}>掌握等级</Title>
+            <Button type="link" size="small" onClick={() => navigate(dashboardLinks.mastery())}>
+              共 {data.total_points} 个知识点 <RightOutlined />
+            </Button>
+          </div>
+          <ReactECharts
+            option={distribution}
+            className="chart-lg"
+            onEvents={{
+              click: (params: Record<string, unknown>) => {
+                const lvl = resolvePieLevel(params as { data?: { level?: unknown }; name?: unknown }, levelNames)
+                navigate(dashboardLinks.mastery({ level: lvl }))
+              },
+            }}
+          />
+          <div className="dashboard-chip-list" aria-label="按掌握等级查看知识点">
+            {levelMeta.map((meta, level) => (
+              <button
+                key={meta.name}
+                type="button"
+                className="dashboard-chip"
+                onClick={() => navigate(dashboardLinks.mastery({ level: level as MasteryLevel }))}
+              >
+                <span className="color-dot" style={{ background: meta.color }} />
+                <span>{meta.name}</span>
+                <small>{data.level_distribution[String(level)] || 0}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      </Col>
+      <Col xs={24} lg={12}>
+        <section className="panel">
+          <div className="section-heading">
+            <Title level={4}>到期复习</Title>
+            <Button type="link" size="small" onClick={() => navigate(dashboardLinks.mastery({ due: true }))}>
+              全部待复习 <RightOutlined />
+            </Button>
+          </div>
+          {data.due_list.length ? (
+            <div className="compact-list">
+              {data.due_list.map((item) => {
+                const pt = pointMap.get(item.point_id)
+                const dom = pt ? domainMap.get(pt.domain_id) : undefined
+                return (
+                  <button
+                    key={item.point_id}
+                    type="button"
+                    className="compact-list-item"
+                    onClick={() => navigate(dashboardLinks.graph({ pointId: item.point_id }))}
+                  >
+                    <span className="compact-list-main">
+                      <strong><CheckCircleOutlined /> {pt?.name || `知识点 #${item.point_id}`}</strong>
+                      <small>{dom?.name ? `${dom.name} · ` : ''}复习 {item.review_count} 次 · 保持率 {Math.round(item.retention * 100)}%</small>
+                    </span>
+                    <Space size={6}>
+                      <Tag color={levelMeta[item.level].color}>{levelMeta[item.level].name} · {item.effective_score.toFixed(0)}%</Tag>
+                      <RightOutlined className="compact-list-arrow" />
+                    </Space>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前没有到期复习">
+              <Button size="small" type="link" onClick={() => navigate(dashboardLinks.mastery())}>查看全部掌握度</Button>
+            </Empty>
+          )}
+        </section>
+      </Col>
+      <Col xs={24} lg={12}>
+        <section className="panel">
+          <div className="section-heading">
+            <Title level={4}>近期学习</Title>
+            <Button type="link" size="small" onClick={() => navigate(dashboardLinks.learning())}>
+              连续 {data.learning.streak_days} 天 · 查看全部 <RightOutlined />
+            </Button>
+          </div>
+          {data.recent_logs.length ? (
+            <div className="compact-list">
+              {data.recent_logs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="compact-list-item"
+                  onClick={() => navigate(dashboardLinks.learning(item.id))}
+                >
+                  <span className="compact-list-main">
+                    <strong>{item.title}</strong>
+                    <small>{dayjs(item.studied_at).format('MM月DD日')} · {item.duration_minutes} 分钟</small>
+                  </span>
+                  <Space size={6}>
+                    <Tag>{logTypes.find((x) => x.value === item.type)?.label}</Tag>
+                    <RightOutlined className="compact-list-arrow" />
+                  </Space>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有学习记录">
+              <Button size="small" type="link" onClick={() => navigate(dashboardLinks.learning())}>去记录学习</Button>
+            </Empty>
+          )}
+        </section>
+      </Col>
       {Boolean(languages.data?.length) && (
         <Col xs={24}>
           <section className="panel">
             <div className="section-heading">
               <Title level={4}>多语种学习衡量指标 (英语 / 俄语等)</Title>
-              <Text type="secondary">词汇量 · 语法掌握度 · CEFR 等级</Text>
+              <Button type="link" size="small" onClick={() => navigate(dashboardLinks.language())}>
+                进入语言学习 <RightOutlined />
+              </Button>
             </div>
             <Row gutter={[16, 16]}>
-              {languages.data!.map((lang) => (
-                <Col xs={24} md={12} xl={8} key={lang.profile.language_code}>
-                  <Card size="small" title={<strong>{lang.profile.language_name}</strong>} extra={<Tag color="blue">{lang.profile.current_level} → {lang.profile.target_level}</Tag>}>
-                    <Flex justify="space-between" style={{ marginBottom: 6 }}>
-                      <Text>有效词汇量：<strong>{lang.metrics.effective_vocab_size}</strong> / {lang.profile.target_vocab_size} 词</Text>
-                      <Text>语法掌握：<strong>{lang.metrics.avg_grammar_score}%</strong></Text>
-                    </Flex>
-                    <Progress percent={Math.round(lang.metrics.vocab_progress_pct)} size="small" strokeColor="#0f766e" />
-                    <Flex justify="space-between" style={{ marginTop: 6 }}>
-                      <Text type="secondary">词本已掌握 {lang.metrics.mastered_vocab_count} · 待复习 {lang.metrics.due_vocab_count}</Text>
-                      <Text type="secondary">综合指数 {lang.metrics.overall_proficiency}</Text>
-                    </Flex>
-                  </Card>
-                </Col>
-              ))}
+              {languages.data!.map((lang) => {
+                const code = lang.profile.language_code
+                const openLanguage = () => navigate(dashboardLinks.language({ lang: code }))
+                return (
+                  <Col xs={24} md={12} xl={8} key={code}>
+                    <Card
+                      size="small"
+                      hoverable
+                      className="lang-overview-card"
+                      role="link"
+                      tabIndex={0}
+                      onClick={openLanguage}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          openLanguage()
+                        }
+                      }}
+                      title={<strong>{lang.profile.language_name}</strong>}
+                      extra={<Tag color="blue">{lang.profile.current_level} → {lang.profile.target_level}</Tag>}
+                    >
+                      <Flex justify="space-between" style={{ marginBottom: 6 }}>
+                        <Text>有效词汇量：<strong>{lang.metrics.effective_vocab_size}</strong> / {lang.profile.target_vocab_size} 词</Text>
+                        <Text>语法掌握：<strong>{lang.metrics.avg_grammar_score}%</strong></Text>
+                      </Flex>
+                      <Progress percent={Math.round(lang.metrics.vocab_progress_pct)} size="small" strokeColor="#0f766e" />
+                      <Flex justify="space-between" style={{ marginTop: 6 }}>
+                        <Text type="secondary">词本已掌握 {lang.metrics.mastered_vocab_count} · 待复习 {lang.metrics.due_vocab_count}</Text>
+                        <Text type="secondary">综合指数 {lang.metrics.overall_proficiency}</Text>
+                      </Flex>
+                      <Space wrap size={6} className="lang-overview-actions" style={{ marginTop: 10 }}>
+                        <Button
+                          size="small"
+                          onClick={(e) => { e.stopPropagation(); navigate(dashboardLinks.language({ lang: code, tab: 'vocab' })) }}
+                        >
+                          词本与背词
+                        </Button>
+                        <Button
+                          size="small"
+                          danger={lang.metrics.due_vocab_count > 0}
+                          onClick={(e) => { e.stopPropagation(); navigate(dashboardLinks.language({ lang: code, tab: 'vocab', due: true })) }}
+                        >
+                          待复习 ({lang.metrics.due_vocab_count})
+                        </Button>
+                        <Button
+                          size="small"
+                          onClick={(e) => { e.stopPropagation(); navigate(dashboardLinks.language({ lang: code, tab: 'grammar' })) }}
+                        >
+                          语法矩阵
+                        </Button>
+                        {code === 'en' && (
+                          <Button
+                            size="small"
+                            onClick={(e) => { e.stopPropagation(); navigate(dashboardLinks.language({ lang: 'en', tab: 'english-1000h' })) }}
+                          >
+                            1000h 英语
+                          </Button>
+                        )}
+                      </Space>
+                    </Card>
+                  </Col>
+                )
+              })}
             </Row>
           </section>
         </Col>
