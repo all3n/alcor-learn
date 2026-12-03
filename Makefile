@@ -12,6 +12,7 @@ gen:
 test: gen
 	cd server && go test ./...
 	pnpm -C web typecheck
+	pnpm -C web test:dashboard
 	pnpm -C web test:ai-report
 	pnpm -C web test:knowledge
 	pnpm -C web test:study-plan

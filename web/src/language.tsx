@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App as AntApp, Button, Card, Checkbox, Col, Empty, Flex, Form, Input, InputNumber,
@@ -20,6 +21,7 @@ import { normalizeTagsInput } from './vocab-book'
 import { VocabFlashcardPanel } from './vocab-flashcard'
 import { VocabBookFormModal, VocabBooksShelf, VocabCatalogAndImportModal } from './vocab-shelf'
 import { English1000hPanel } from './english1000h'
+import { parseBoolFlag, parseLanguageTab, type LanguageTab } from './dashboard-navigation'
 
 const { Title, Paragraph, Text } = Typography
 
@@ -66,14 +68,19 @@ function LanguageWorkspace() {
   const { activeUser, canWrite } = useAuth()
   const { message } = AntApp.useApp()
   const queryClient = useQueryClient()
+  const [params, setParams] = useSearchParams()
+  const requestedLang = params.get('lang')
+  const requestedTab = params.get('tab')
+  const requestedDue = parseBoolFlag(params.get('due'))
 
-  const [selectedCode, setSelectedCode] = useState<string>('')
+  const [selectedCode, setSelectedCode] = useState<string>(requestedLang || '')
+  const [activeTab, setActiveTab] = useState<LanguageTab>(() => parseLanguageTab(requestedTab, requestedLang || undefined))
   const [selectedBookId, setSelectedBookId] = useState<number>()
   const [selectedTag, setSelectedTag] = useState<string>()
   const [vocabPage, setVocabPage] = useState(1)
   const [vocabStatus, setVocabStatus] = useState<string>()
   const [vocabKeyword, setVocabKeyword] = useState<string>('')
-  const [dueOnly, setDueOnly] = useState(false)
+  const [dueOnly, setDueOnly] = useState(requestedDue)
   const [selectedVocabIds, setSelectedVocabIds] = useState<number[]>([])
   const [grammarCategory, setGrammarCategory] = useState<string>()
 
@@ -107,12 +114,30 @@ function LanguageWorkspace() {
 
   useEffect(() => {
     const list = overview.data || []
-    if (list.length > 0 && (!selectedCode || !list.some((item) => item.profile.language_code === selectedCode))) {
-      setSelectedCode(list[0].profile.language_code)
-    } else if (list.length === 0) {
+    if (list.length === 0) {
       setSelectedCode('')
+      return
     }
-  }, [overview.data, selectedCode])
+    if (requestedLang && list.some((item) => item.profile.language_code === requestedLang)) {
+      if (selectedCode !== requestedLang) {
+        setSelectedCode(requestedLang)
+      }
+      return
+    }
+    if (!selectedCode || !list.some((item) => item.profile.language_code === selectedCode)) {
+      setSelectedCode(list[0].profile.language_code)
+    }
+  }, [overview.data, requestedLang, selectedCode])
+
+  useEffect(() => {
+    const nextTab = parseLanguageTab(requestedTab, selectedCode || requestedLang || undefined)
+    setActiveTab(nextTab)
+  }, [requestedTab, selectedCode, requestedLang])
+
+  useEffect(() => {
+    setDueOnly(requestedDue)
+    setVocabPage(1)
+  }, [requestedDue])
 
   const currentSummary: LanguageSummary | undefined = useMemo(
     () => (overview.data || []).find((item) => item.profile.language_code === selectedCode),
@@ -197,13 +222,21 @@ function LanguageWorkspace() {
   }
 
   const switchLanguage = (code: string) => {
+    const nextTab = parseLanguageTab(activeTab, code)
     setSelectedCode(code)
+    setActiveTab(nextTab)
     setSelectedBookId(undefined)
     setSelectedTag(undefined)
     setSelectedVocabIds([])
     setVocabPage(1)
     setGrammarCategory(undefined)
     setStudyScope({ open: false, nonce: 0 })
+    setParams((previous) => {
+      const next = new URLSearchParams(previous)
+      next.set('lang', code)
+      next.set('tab', nextTab)
+      return next
+    }, { replace: true })
   }
 
   const applyTpl = useMutation({
@@ -671,6 +704,17 @@ function LanguageWorkspace() {
         {/* Vocabulary Books, Flashcards & Grammar Matrix Tabs */}
         <section className="panel table-panel">
           <Tabs
+            activeKey={activeTab}
+            onChange={(key) => {
+              const nextTab = parseLanguageTab(key, selectedCode)
+              setActiveTab(nextTab)
+              setParams((previous) => {
+                const next = new URLSearchParams(previous)
+                if (selectedCode) next.set('lang', selectedCode)
+                next.set('tab', nextTab)
+                return next
+              }, { replace: true })
+            }}
             items={[
               {
                 key: 'vocab',
@@ -776,7 +820,20 @@ function LanguageWorkspace() {
                           style={{ width: 125 }}
                           options={Object.entries(vocabStatusMeta).map(([k, v]) => ({ value: k, label: v.label }))}
                         />
-                        <Checkbox checked={dueOnly} onChange={(e) => { setVocabPage(1); setDueOnly(e.target.checked) }}>
+                        <Checkbox
+                          checked={dueOnly}
+                          onChange={(e) => {
+                            const checked = e.target.checked
+                            setVocabPage(1)
+                            setDueOnly(checked)
+                            setParams((previous) => {
+                              const next = new URLSearchParams(previous)
+                              if (checked) next.set('due', '1')
+                              else next.delete('due')
+                              return next
+                            }, { replace: true })
+                          }}
+                        >
                           仅看待复习
                         </Checkbox>
                       </Space>

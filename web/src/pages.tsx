@@ -1,17 +1,22 @@
 import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  App as AntApp, Button, Card, Checkbox, Col, DatePicker, Empty, Flex, Form, Input, InputNumber,
+  App as AntApp, Button, Card, Checkbox, Col, DatePicker, Descriptions, Drawer, Empty, Flex, Form, Input, InputNumber,
   Modal, Pagination, Popconfirm, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography,
 } from 'antd'
 import {
-  CheckCircleOutlined, ClockCircleOutlined, DeleteOutlined, PlusOutlined, SafetyCertificateOutlined,
+  CheckCircleOutlined, ClockCircleOutlined, DeleteOutlined, EditOutlined, PlusOutlined, RightOutlined, SafetyCertificateOutlined,
 } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
 import dayjs from 'dayjs'
 import { api, ApiError, type Domain, type LearningLog, type Mastery, type Point, type Relation, type User } from './api/client'
 import { useAuth } from './auth'
 import { KnowledgeImageAdmin } from './knowledge-visual'
+import {
+  computeUnlearnedPoints, dashboardLinks, filterMasteriesByLevel, parseBoolFlag,
+  parseMasteryLevel, parsePositiveInt, type MasteryLevel,
+} from './dashboard-navigation'
 
 const { Title, Text, Paragraph } = Typography
 const levelMeta = [
@@ -128,26 +133,152 @@ export function DashboardPage() {
 
 export function LearningPage() {
   const { activeUser, canWrite } = useAuth()
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const selectedLogId = parsePositiveInt(params.get('log'))
   const [page, setPage] = useState(1)
   const [open, setOpen] = useState(false)
+  const [editingLog, setEditingLog] = useState<LearningLog | null>(null)
   const [form] = Form.useForm()
   const queryClient = useQueryClient()
   const { message } = AntApp.useApp()
   const logs = useQuery({ queryKey: ['logs', activeUser?.id, page], queryFn: () => api.logs({ page, page_size: 10 }) })
   const points = useQuery({ queryKey: ['point-options', activeUser?.id], queryFn: () => api.pointOptions() })
-  const create = useMutation({ mutationFn: api.createLog, onSuccess: () => { message.success('学习记录已保存'); setOpen(false); form.resetFields(); queryClient.invalidateQueries({ queryKey: ['logs'] }); queryClient.invalidateQueries({ queryKey: ['overview'] }) }, onError: (e) => message.error(errorText(e)) })
-  const remove = useMutation({ mutationFn: api.deleteLog, onSuccess: () => { message.success('记录已删除'); queryClient.invalidateQueries({ queryKey: ['logs'] }); queryClient.invalidateQueries({ queryKey: ['overview'] }) }, onError: (e) => message.error(errorText(e)) })
+  const logDetail = useQuery({
+    queryKey: ['log', activeUser?.id, selectedLogId],
+    queryFn: () => api.log(selectedLogId!),
+    enabled: Boolean(selectedLogId),
+    retry: false,
+  })
+  const activeLog = logDetail.data || logs.data?.items.find((item) => item.id === selectedLogId)
+  const pointNames = new Map(points.data?.map((p) => [p.id, p.name]))
+  const invalidate = () => ['logs', 'log', 'overview'].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }))
+  const save = useMutation({
+    mutationFn: (values: Record<string, unknown>) =>
+      editingLog ? api.updateLog(editingLog.id, values) : api.createLog(values),
+    onSuccess: () => {
+      message.success(editingLog ? '学习记录已更新' : '学习记录已保存')
+      setOpen(false)
+      setEditingLog(null)
+      form.resetFields()
+      invalidate()
+    },
+    onError: (e) => message.error(errorText(e)),
+  })
+  const remove = useMutation({
+    mutationFn: api.deleteLog,
+    onSuccess: (_, deletedId) => {
+      message.success('记录已删除')
+      if (selectedLogId === deletedId) {
+        setParams((prev) => { const next = new URLSearchParams(prev); next.delete('log'); return next }, { replace: true })
+      }
+      invalidate()
+    },
+    onError: (e) => message.error(errorText(e)),
+  })
+  const openCreateModal = () => {
+    setEditingLog(null)
+    form.resetFields()
+    form.setFieldsValue({ type: 'reading', duration_minutes: 30, studied_at: dayjs() })
+    setOpen(true)
+  }
+  const openEditModal = (row: LearningLog) => {
+    setEditingLog(row)
+    form.setFieldsValue({
+      title: row.title,
+      type: row.type,
+      duration_minutes: row.duration_minutes,
+      studied_at: dayjs(row.studied_at),
+      point_ids: row.point_ids,
+      content: row.content,
+    })
+    setOpen(true)
+  }
+  const closeDrawer = () => {
+    setParams((prev) => { const next = new URLSearchParams(prev); next.delete('log'); return next }, { replace: true })
+  }
   return <>
-    <PageTitle title="学习记录" description="记录真实投入，并把学习活动连接到对应知识点。" action={canWrite ? <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>记录学习</Button> : <Tag color="gold">只读视角</Tag>} />
-    <section className="panel table-panel"><Table rowKey="id" loading={logs.isLoading} dataSource={logs.data?.items} pagination={false} scroll={{ x: 760 }} columns={[
-      { title: '学习内容', dataIndex: 'title', render: (value, row: LearningLog) => <div><strong>{value}</strong><small className="table-subline">{row.content || '暂无笔记'}</small></div> },
-      { title: '类型', dataIndex: 'type', width: 100, render: (value) => <Tag>{logTypes.find((x) => x.value === value)?.label}</Tag> },
-      { title: '时长', dataIndex: 'duration_minutes', width: 100, render: (value) => `${value} 分钟` },
-      { title: '学习时间', dataIndex: 'studied_at', width: 160, render: (value) => dayjs(value).format('YYYY-MM-DD HH:mm') },
-      ...(canWrite ? [{ title: '操作', width: 72, render: (_: unknown, row: LearningLog) => <Popconfirm title="删除这条学习记录？" onConfirm={() => remove.mutate(row.id)}><Button danger type="text" icon={<DeleteOutlined />} aria-label="删除" /></Popconfirm> }] : []),
-    ]} /><Pagination current={page} total={logs.data?.total} pageSize={10} showSizeChanger={false} onChange={setPage} /></section>
-    <Modal title="记录一次学习" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} confirmLoading={create.isPending}>
-      <Form form={form} layout="vertical" initialValues={{ type: 'reading', duration_minutes: 30, studied_at: dayjs() }} onFinish={(values) => create.mutate({ ...values, studied_at: values.studied_at.toISOString() })}>
+    <PageTitle title="学习记录" description="记录真实投入，并把学习活动连接到对应知识点。" action={canWrite ? <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>记录学习</Button> : <Tag color="gold">只读视角</Tag>} />
+    <section className="panel table-panel"><Table
+      rowKey="id"
+      loading={logs.isLoading}
+      dataSource={logs.data?.items}
+      pagination={false}
+      scroll={{ x: 760 }}
+      rowClassName={(row) => (row.id === selectedLogId ? 'selected-log-row' : 'clickable-table-row')}
+      onRow={(row) => ({ onClick: () => setParams({ log: String(row.id) }, { replace: true }) })}
+      columns={[
+        { title: '学习内容', dataIndex: 'title', render: (value, row: LearningLog) => <div><strong>{value}</strong><small className="table-subline">{row.content || '暂无笔记'}</small></div> },
+        { title: '类型', dataIndex: 'type', width: 100, render: (value) => <Tag>{logTypes.find((x) => x.value === value)?.label}</Tag> },
+        { title: '时长', dataIndex: 'duration_minutes', width: 100, render: (value) => `${value} 分钟` },
+        { title: '学习时间', dataIndex: 'studied_at', width: 160, render: (value) => dayjs(value).format('YYYY-MM-DD HH:mm') },
+        ...(canWrite ? [{
+          title: '操作',
+          width: 110,
+          render: (_: unknown, row: LearningLog) => (
+            <Space size={4} onClick={(e) => e.stopPropagation()}>
+              <Button type="text" icon={<EditOutlined />} aria-label="编辑" onClick={() => openEditModal(row)} />
+              <Popconfirm title="删除这条学习记录？" onConfirm={() => remove.mutate(row.id)}>
+                <Button danger type="text" icon={<DeleteOutlined />} aria-label="删除" />
+              </Popconfirm>
+            </Space>
+          ),
+        }] : []),
+      ]}
+    /><Pagination current={page} total={logs.data?.total} pageSize={10} showSizeChanger={false} onChange={setPage} /></section>
+    <Drawer
+      title={activeLog ? activeLog.title : '学习记录详情'}
+      open={Boolean(selectedLogId)}
+      onClose={closeDrawer}
+      width={520}
+      extra={activeLog && canWrite && (
+        <Space>
+          <Button size="small" icon={<EditOutlined />} onClick={() => openEditModal(activeLog)}>编辑</Button>
+          <Popconfirm title="删除这条学习记录？" onConfirm={() => remove.mutate(activeLog.id)}>
+            <Button size="small" danger icon={<DeleteOutlined />}>删除</Button>
+          </Popconfirm>
+        </Space>
+      )}
+    >
+      {logDetail.isLoading && !activeLog ? (
+        <div className="page-loading">正在加载记录详情…</div>
+      ) : activeLog ? (
+        <Space direction="vertical" size={16} style={{ width: '100%' }}>
+          <Descriptions column={1} bordered size="small">
+            <Descriptions.Item label="类型"><Tag>{logTypes.find((x) => x.value === activeLog.type)?.label || activeLog.type}</Tag></Descriptions.Item>
+            <Descriptions.Item label="时长">{activeLog.duration_minutes} 分钟</Descriptions.Item>
+            <Descriptions.Item label="学习时间">{dayjs(activeLog.studied_at).format('YYYY-MM-DD HH:mm')}</Descriptions.Item>
+            {activeLog.resource_url && (
+              <Descriptions.Item label="参考链接">
+                <a href={activeLog.resource_url} target="_blank" rel="noreferrer">{activeLog.resource_url}</a>
+              </Descriptions.Item>
+            )}
+          </Descriptions>
+          <div>
+            <Text strong style={{ display: 'block', marginBottom: 8 }}>关联知识点</Text>
+            {activeLog.point_ids.length ? (
+              <Space wrap>
+                {activeLog.point_ids.map((pid) => (
+                  <Button key={pid} size="small" onClick={() => navigate(dashboardLinks.graph({ pointId: pid }))}>
+                    {pointNames.get(pid) || `知识点 #${pid}`} <RightOutlined />
+                  </Button>
+                ))}
+              </Space>
+            ) : <Text type="secondary">未关联知识点</Text>}
+          </div>
+          <div>
+            <Text strong style={{ display: 'block', marginBottom: 8 }}>学习笔记</Text>
+            <Paragraph style={{ whiteSpace: 'pre-wrap', background: '#f8fafb', padding: 14, borderRadius: 8, border: '1px solid #e6ecee' }}>
+              {activeLog.content || '暂无笔记'}
+            </Paragraph>
+          </div>
+        </Space>
+      ) : (
+        <Empty description="未找到该学习记录，可能已被删除或无权查看" />
+      )}
+    </Drawer>
+    <Modal title={editingLog ? '编辑学习记录' : '记录一次学习'} open={open} onCancel={() => { setOpen(false); setEditingLog(null) }} onOk={() => form.submit()} confirmLoading={save.isPending}>
+      <Form form={form} layout="vertical" initialValues={{ type: 'reading', duration_minutes: 30, studied_at: dayjs() }} onFinish={(values) => save.mutate({ ...values, ...(editingLog?.resource_url ? { resource_url: editingLog.resource_url } : {}), studied_at: values.studied_at.toISOString() })}>
         <Form.Item name="title" label="学习内容" rules={[{ required: true }]}><Input maxLength={128} /></Form.Item>
         <Row gutter={12}><Col span={12}><Form.Item name="type" label="类型"><Select options={logTypes} /></Form.Item></Col><Col span={12}><Form.Item name="duration_minutes" label="时长（分钟）"><InputNumber min={0} max={1440} style={{ width: '100%' }} /></Form.Item></Col></Row>
         <Form.Item name="studied_at" label="学习时间"><DatePicker showTime style={{ width: '100%' }} /></Form.Item>
@@ -160,19 +291,150 @@ export function LearningPage() {
 
 export function MasteryPage() {
   const { activeUser, canWrite } = useAuth()
-  const [dueOnly, setDueOnly] = useState(false)
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const dueOnly = parseBoolFlag(params.get('due'))
+  const levelFilter = parseMasteryLevel(params.get('level'))
+  const isUnlearnedView = levelFilter === 0
   const [open, setOpen] = useState(false)
   const [form] = Form.useForm()
   const queryClient = useQueryClient()
   const { message } = AntApp.useApp()
-  const masteries = useQuery({ queryKey: ['masteries', activeUser?.id, dueOnly], queryFn: () => api.masteries(dueOnly) })
+  const masteries = useQuery({
+    queryKey: ['masteries', activeUser?.id, isUnlearnedView ? false : dueOnly],
+    queryFn: () => api.masteries(isUnlearnedView ? false : dueOnly),
+  })
   const points = useQuery({ queryKey: ['point-options', activeUser?.id], queryFn: () => api.pointOptions() })
+  const domains = useQuery({ queryKey: ['domains', activeUser?.id], queryFn: api.domains, enabled: isUnlearnedView })
   const names = new Map(points.data?.map((p) => [p.id, p.name]))
-  const assess = useMutation({ mutationFn: api.assess, onSuccess: () => { message.success('评估已记录'); setOpen(false); form.resetFields(); ['masteries', 'overview', 'graph'].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] })) }, onError: (e) => message.error(errorText(e)) })
+  const domainNames = new Map(domains.data?.map((d) => [d.id, d.name]))
+  const filteredMasteries = filterMasteriesByLevel(masteries.data || [], isUnlearnedView ? undefined : levelFilter)
+  const unlearnedPoints = isUnlearnedView ? computeUnlearnedPoints(points.data || [], masteries.data || []) : []
+  const assess = useMutation({
+    mutationFn: api.assess,
+    onSuccess: () => {
+      message.success('评估已记录')
+      setOpen(false)
+      form.resetFields()
+      ;['masteries', 'overview', 'graph'].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }))
+    },
+    onError: (e) => message.error(errorText(e)),
+  })
+  const updateFilter = (nextDue: boolean, nextLevel?: MasteryLevel) => {
+    const next = new URLSearchParams()
+    if (nextDue && nextLevel !== 0) next.set('due', '1')
+    if (nextLevel !== undefined) next.set('level', String(nextLevel))
+    setParams(next, { replace: true })
+  }
+  const openAssessFor = (pointId?: number) => {
+    form.resetFields()
+    form.setFieldsValue({ point_id: pointId, source: 'self', score: 60 })
+    setOpen(true)
+  }
   return <>
-    <PageTitle title="掌握度" description="用评估更新知识状态，系统会依据遗忘曲线安排下一次复习。" action={<Space><Checkbox checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)}>仅看待复习</Checkbox>{canWrite && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>新增评估</Button>}</Space>} />
-    <div className="mastery-list">{masteries.data?.map((item) => <Card key={item.point_id} size="small"><Flex justify="space-between" align="center"><div><strong>{names.get(item.point_id) || `知识点 #${item.point_id}`}</strong><small>复习 {item.review_count} 次 · 稳定期 {item.stability_days.toFixed(1)} 天</small></div><Tag color={levelMeta[item.level].color}>{levelMeta[item.level].name}</Tag></Flex><Progress percent={Math.round(item.effective_score)} strokeColor={levelMeta[item.level].color} /><Flex justify="space-between"><Text type="secondary">保持率 {Math.round(item.retention * 100)}%</Text><Text type={item.due ? 'danger' : 'secondary'}>{item.due ? '已到复习时间' : `下次 ${dayjs(item.next_review_at).format('MM-DD')}`}</Text></Flex></Card>)}</div>
-    {!masteries.isLoading && !masteries.data?.length && <Empty description={dueOnly ? '没有待复习知识点' : '还没有掌握度评估'} />}
+    <PageTitle
+      title="掌握度"
+      description="用评估更新知识状态，系统会依据遗忘曲线安排下一次复习。"
+      action={
+        <Space wrap>
+          <Select
+            aria-label="筛选掌握等级"
+            allowClear
+            placeholder="全部等级"
+            value={levelFilter}
+            style={{ width: 132 }}
+            options={levelMeta.map((meta, idx) => ({ value: idx, label: meta.name }))}
+            onChange={(val) => updateFilter(dueOnly, val as MasteryLevel | undefined)}
+          />
+          <Checkbox
+            checked={dueOnly && !isUnlearnedView}
+            disabled={isUnlearnedView}
+            onChange={(e) => updateFilter(e.target.checked, levelFilter)}
+          >
+            仅看待复习
+          </Checkbox>
+          {canWrite && <Button type="primary" icon={<PlusOutlined />} onClick={() => openAssessFor()}>新增评估</Button>}
+        </Space>
+      }
+    />
+    {isUnlearnedView ? (
+      <>
+        <div className="mastery-list">
+          {unlearnedPoints.map((point) => (
+            <Card
+              key={point.id}
+              size="small"
+              hoverable
+              className="mastery-clickable-card"
+              onClick={() => navigate(dashboardLinks.graph({ pointId: point.id }))}
+            >
+              <Flex justify="space-between" align="center" gap={8}>
+                <div>
+                  <strong>{point.name}</strong>
+                  <small>{domainNames.get(point.domain_id) || '知识领域'}</small>
+                </div>
+                <Tag color={levelMeta[0].color}>{levelMeta[0].name}</Tag>
+              </Flex>
+              <Flex justify="space-between" align="center" style={{ marginTop: 14 }}>
+                <Text type="secondary">前往图谱学习或完成评估</Text>
+                {canWrite && (
+                  <Button
+                    size="small"
+                    type="link"
+                    onClick={(e) => { e.stopPropagation(); openAssessFor(point.id) }}
+                  >
+                    首次评估
+                  </Button>
+                )}
+              </Flex>
+            </Card>
+          ))}
+        </div>
+        {!masteries.isLoading && !points.isLoading && !unlearnedPoints.length && <Empty description="所有可见知识点都已记录评估" />}
+      </>
+    ) : (
+      <>
+        <div className="mastery-list">
+          {filteredMasteries.map((item) => (
+            <Card
+              key={item.point_id}
+              size="small"
+              hoverable
+              className="mastery-clickable-card"
+              onClick={() => navigate(dashboardLinks.graph({ pointId: item.point_id }))}
+            >
+              <Flex justify="space-between" align="center">
+                <div>
+                  <strong>{names.get(item.point_id) || `知识点 #${item.point_id}`}</strong>
+                  <small>复习 {item.review_count} 次 · 稳定期 {item.stability_days.toFixed(1)} 天</small>
+                </div>
+                <Tag color={levelMeta[item.level].color}>{levelMeta[item.level].name}</Tag>
+              </Flex>
+              <Progress percent={Math.round(item.effective_score)} strokeColor={levelMeta[item.level].color} />
+              <Flex justify="space-between" align="center">
+                <Text type="secondary">保持率 {Math.round(item.retention * 100)}%</Text>
+                <Space size={8}>
+                  <Text type={item.due ? 'danger' : 'secondary'}>{item.due ? '已到复习时间' : `下次 ${dayjs(item.next_review_at).format('MM-DD')}`}</Text>
+                  {canWrite && (
+                    <Button
+                      size="small"
+                      type="link"
+                      style={{ paddingInline: 0 }}
+                      onClick={(e) => { e.stopPropagation(); openAssessFor(item.point_id) }}
+                    >
+                      评估
+                    </Button>
+                  )}
+                </Space>
+              </Flex>
+            </Card>
+          ))}
+        </div>
+        {!masteries.isLoading && !filteredMasteries.length && (
+          <Empty description={dueOnly ? '没有待复习知识点' : levelFilter !== undefined ? `“${levelMeta[levelFilter].name}”等级暂无知识点` : '还没有掌握度评估'} />
+        )}
+      </>
+    )}
     <Modal title="新增掌握度评估" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} confirmLoading={assess.isPending}>
       <Form form={form} layout="vertical" initialValues={{ source: 'self', score: 60 }} onFinish={(values) => assess.mutate(values)}>
         <Form.Item name="point_id" label="知识点" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={points.data?.map((p) => ({ value: p.id, label: p.name }))} /></Form.Item>

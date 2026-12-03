@@ -7,6 +7,7 @@
     "dev": "vite",
     "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts",
     "typecheck": "tsc --noEmit",
+    "test:dashboard": "node --test scripts/test-dashboard-navigation.mjs",
     "test:ai-report": "node --test scripts/test-ai-report.mjs",
     "test:knowledge": "node --test --test-concurrency=1 scripts/test-knowledge-map.mjs scripts/test-knowledge-visual.mjs",
     "test:study-plan": "node --test scripts/test-study-plan.mjs",
