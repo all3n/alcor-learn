@@ -10,4 +10,8 @@
 - 2026-12-03（Checkpoint 2）：
   - 在 [knowledge-map.ts](file:///Users/wanghuacheng/work/alcor-learn/web/src/knowledge-map.ts) 新增多跳无环双向关联展开（`collectRelatedNeighborhood`）、隐藏邻居统计（`countRelatedStats`）、保底可见祖先裁剪（`visibleMap(..., pinned)`）与关联子图径向布局（`buildRelationSubgraph` / `mapRadialPositions`），并在 [test-knowledge-map.mjs](file:///Users/wanghuacheng/work/alcor-learn/web/scripts/test-knowledge-map.mjs) 补充单测；
   - 更新 [knowledge.tsx](file:///Users/wanghuacheng/work/alcor-learn/web/src/knowledge.tsx)、[knowledge-detail.tsx](file:///Users/wanghuacheng/work/alcor-learn/web/src/knowledge-detail.tsx) 与 [client.ts](file:///Users/wanghuacheng/work/alcor-learn/web/src/api/client.ts)，支持 1/2 跳关联展开、双击展开、关系类型筛选、「仅看关联子图」开关与详情内一键增删个人知识点关联。
+- 2026-12-03（Checkpoint 3）：
+  - 完成 `make test` 全仓回归、`make build VERSION=test-knowledge-relations` 单二进制构建与孤立 SQLite 实机 E2E 验收；
+  - 更新 [README.md](file:///Users/wanghuacheng/work/alcor-learn/README.md) 与规格文档，状态标记为 `verified`。
+
 
