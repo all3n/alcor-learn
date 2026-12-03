@@ -25,9 +25,11 @@ type GraphNode struct {
 
 // GraphLink is an edge in the graph view. Parent/child edges use type "contains".
 type GraphLink struct {
-	Source uint64 `json:"source"`
-	Target uint64 `json:"target"`
-	Type   string `json:"type"`
+	ID       uint64 `json:"id,omitempty"`
+	Source   uint64 `json:"source"`
+	Target   uint64 `json:"target"`
+	Type     string `json:"type"`
+	Editable bool   `json:"editable,omitempty"`
 }
 
 // GraphCategory is a domain in the graph legend.
@@ -80,19 +82,27 @@ func (g *GraphService) Build(ctx context.Context, userID, domainID uint64) (*Gra
 	}
 
 	visibleDomain := make(map[uint64]bool, len(domains))
+	ownedDomain := make(map[uint64]bool, len(domains))
 	out := &Graph{Nodes: []GraphNode{}, Links: []GraphLink{}, Categories: []GraphCategory{}}
 	for _, d := range domains {
 		if domainID == 0 || d.ID == domainID {
 			visibleDomain[d.ID] = true
+			if d.OwnerUserID != nil && *d.OwnerUserID == userID {
+				ownedDomain[d.ID] = true
+			}
 			out.Categories = append(out.Categories, GraphCategory{ID: d.ID, Name: d.Name, Color: d.Color})
 		}
 	}
 	inGraph := make(map[uint64]bool, len(points))
+	ownedPoint := make(map[uint64]bool, len(points))
 	for _, p := range points {
 		if !visibleDomain[p.DomainID] {
 			continue
 		}
 		inGraph[p.ID] = true
+		if p.CreatedBy == userID || ownedDomain[p.DomainID] {
+			ownedPoint[p.ID] = true
+		}
 		node := GraphNode{ID: p.ID, Name: p.Name, DomainID: p.DomainID, ParentID: p.ParentID, Difficulty: p.Difficulty}
 		if sc, ok := scores[p.ID]; ok {
 			v := sc
@@ -108,7 +118,13 @@ func (g *GraphService) Build(ctx context.Context, userID, domainID uint64) (*Gra
 	}
 	for _, r := range rels {
 		if inGraph[r.SourceID] && inGraph[r.TargetID] {
-			out.Links = append(out.Links, GraphLink{Source: r.SourceID, Target: r.TargetID, Type: r.Type})
+			out.Links = append(out.Links, GraphLink{
+				ID:       r.ID,
+				Source:   r.SourceID,
+				Target:   r.TargetID,
+				Type:     r.Type,
+				Editable: ownedPoint[r.SourceID] || ownedPoint[r.TargetID],
+			})
 		}
 	}
 	return out, nil

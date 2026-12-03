@@ -39,6 +39,8 @@ func (m *Module) RegisterRoutes(r module.Routes) {
 	read.POST("/custom/points", m.createUserPoint)
 	read.PUT("/custom/points/:id", m.updateUserPoint)
 	read.DELETE("/custom/points/:id", m.deleteUserPoint)
+	read.POST("/custom/relations", m.createUserRelation)
+	read.DELETE("/custom/relations/:id", m.deleteUserRelation)
 	read.POST("/templates/apply", m.applyTemplate)
 
 	write := r.Admin.Group("/knowledge")
@@ -395,6 +397,35 @@ func (m *Module) deleteRelation(c *gin.Context) {
 		return
 	}
 	if err := m.svc.DeleteRelation(c.Request.Context(), id); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
+}
+
+func (m *Module) createUserRelation(c *gin.Context) {
+	var in RelationInput
+	if err := httpx.BindJSON(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	p := middleware.CurrentPrincipal(c)
+	rel, err := m.svc.CreateUserRelation(c.Request.Context(), p.UserID, p.IsAdmin(), in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.Created(c, ToRelationDTO(*rel))
+}
+
+func (m *Module) deleteUserRelation(c *gin.Context) {
+	id, err := httpx.PathID(c, "id")
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	p := middleware.CurrentPrincipal(c)
+	if err := m.svc.DeleteUserRelation(c.Request.Context(), p.UserID, p.IsAdmin(), id); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

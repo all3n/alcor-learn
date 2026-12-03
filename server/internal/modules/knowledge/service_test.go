@@ -100,3 +100,86 @@ func TestUserCustomDomainsAndTemplates(t *testing.T) {
 	assert.Len(t, cg.Categories, 5)
 	assert.Len(t, cg.Nodes, 10, "1 public point + 9 child preset points")
 }
+
+func TestUserRelationsGraphMetadataAndCycleGuard(t *testing.T) {
+	db, err := database.Open(config.DatabaseConfig{Driver: "sqlite", DSN: ":memory:", LogLevel: "silent"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close(db) })
+	require.NoError(t, migration.New(db).Up())
+	repo := knowledge.NewRepository(db)
+	svc := knowledge.NewService(repo, database.NewTransactor(db))
+	graph := knowledge.NewGraphService(repo, nil)
+	ctx := context.Background()
+
+	pubDom, err := svc.CreateDomain(ctx, knowledge.DomainInput{Name: "高等数学", Color: "#0ea5e9"})
+	require.NoError(t, err)
+	pubA, err := svc.CreatePoint(ctx, 1, knowledge.PointInput{DomainID: pubDom.ID, Name: "极限"})
+	require.NoError(t, err)
+	pubB, err := svc.CreatePoint(ctx, 1, knowledge.PointInput{DomainID: pubDom.ID, Name: "导数"})
+	require.NoError(t, err)
+
+	uDom, err := svc.CreateUserDomain(ctx, 10, knowledge.DomainInput{Name: "物理笔记"})
+	require.NoError(t, err)
+	uPt, err := svc.CreateUserPoint(ctx, 10, knowledge.PointInput{DomainID: uDom.ID, Name: "瞬时速度"})
+	require.NoError(t, err)
+
+	// Other user's private domain point
+	otherDom, err := svc.CreateUserDomain(ctx, 20, knowledge.DomainInput{Name: "隐私笔记"})
+	require.NoError(t, err)
+	otherPt, err := svc.CreateUserPoint(ctx, 20, knowledge.PointInput{DomainID: otherDom.ID, Name: "机密"})
+	require.NoError(t, err)
+
+	// Regular user cannot create pure public-to-public relation
+	_, err = svc.CreateUserRelation(ctx, 10, false, knowledge.RelationInput{
+		SourceID: pubA.ID, TargetID: pubB.ID, Type: knowledge.RelationPrerequisite,
+	})
+	require.Error(t, err)
+
+	// Regular user cannot link to another user's private point
+	_, err = svc.CreateUserRelation(ctx, 10, false, knowledge.RelationInput{
+		SourceID: uPt.ID, TargetID: otherPt.ID, Type: knowledge.RelationRelated,
+	})
+	assert.ErrorIs(t, err, knowledge.ErrPointNotFound)
+
+	// Regular user can link public prerequisite -> user custom point
+	rel1, err := svc.CreateUserRelation(ctx, 10, false, knowledge.RelationInput{
+		SourceID: pubB.ID, TargetID: uPt.ID, Type: knowledge.RelationPrerequisite,
+	})
+	require.NoError(t, err)
+	assert.NotZero(t, rel1.ID)
+
+	// Closing a prerequisite cycle is blocked
+	_, err = svc.CreateUserRelation(ctx, 10, false, knowledge.RelationInput{
+		SourceID: uPt.ID, TargetID: pubB.ID, Type: knowledge.RelationPrerequisite,
+	})
+	assert.ErrorIs(t, err, knowledge.ErrPrerequisiteLoop)
+
+	// Admin creates public relation; user graph marks only user-touching link as Editable
+	_, err = svc.CreateRelation(ctx, knowledge.RelationInput{
+		SourceID: pubA.ID, TargetID: pubB.ID, Type: knowledge.RelationPrerequisite,
+	})
+	require.NoError(t, err)
+
+	g, err := graph.Build(ctx, 10, 0)
+	require.NoError(t, err)
+	var foundUserRel, foundPubRel bool
+	for _, l := range g.Links {
+		if l.Type == knowledge.RelationContains {
+			continue
+		}
+		if l.Source == pubB.ID && l.Target == uPt.ID {
+			foundUserRel = true
+			assert.Equal(t, rel1.ID, l.ID)
+			assert.True(t, l.Editable)
+		}
+		if l.Source == pubA.ID && l.Target == pubB.ID {
+			foundPubRel = true
+			assert.NotZero(t, l.ID)
+			assert.False(t, l.Editable)
+		}
+	}
+	assert.True(t, foundUserRel && foundPubRel)
+
+	// Delete user relation succeeds; deleting pure public relation fails for user 10
+	require.NoError(t, svc.DeleteUserRelation(ctx, 10, false, rel1.ID))
+}

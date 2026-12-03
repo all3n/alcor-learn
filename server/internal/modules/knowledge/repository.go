@@ -53,6 +53,7 @@ type Repository interface {
 	// Relations
 	CreateRelation(ctx context.Context, r *Relation) error
 	DeleteRelation(ctx context.Context, id uint64) error
+	FindRelationByID(ctx context.Context, id uint64) (*Relation, error)
 	FindRelation(ctx context.Context, sourceID, targetID uint64, typ string) (*Relation, error)
 	ListRelations(ctx context.Context, f RelationFilter) ([]Relation, error)
 	CountRelations(ctx context.Context) (int64, error)
@@ -226,7 +227,7 @@ func (r *gormRepository) ListPoints(ctx context.Context, f PointFilter, page htt
 
 func (r *gormRepository) AllPoints(ctx context.Context, domainID uint64) ([]Point, error) {
 	var ps []Point
-	q := r.conn(ctx).Select("id, domain_id, parent_id, name, difficulty")
+	q := r.conn(ctx).Select("id, domain_id, parent_id, name, difficulty, created_by")
 	if domainID != 0 {
 		q = q.Where("domain_id = ?", domainID)
 	}
@@ -254,6 +255,14 @@ func (r *gormRepository) CreateRelation(ctx context.Context, rel *Relation) erro
 
 func (r *gormRepository) DeleteRelation(ctx context.Context, id uint64) error {
 	return deleteByID(r.conn(ctx), &Relation{}, id, ErrRelationNotFound)
+}
+
+func (r *gormRepository) FindRelationByID(ctx context.Context, id uint64) (*Relation, error) {
+	var rel Relation
+	if err := r.conn(ctx).First(&rel, id).Error; err != nil {
+		return nil, mapNotFound(err, ErrRelationNotFound)
+	}
+	return &rel, nil
 }
 
 func (r *gormRepository) FindRelation(ctx context.Context, sourceID, targetID uint64, typ string) (*Relation, error) {
