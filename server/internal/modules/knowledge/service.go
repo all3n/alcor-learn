@@ -87,6 +87,8 @@ type Service interface {
 	ListRelations(ctx context.Context, q RelationQuery) ([]Relation, error)
 	CreateRelation(ctx context.Context, in RelationInput) (*Relation, error)
 	DeleteRelation(ctx context.Context, id uint64) error
+	CreateUserRelation(ctx context.Context, userID uint64, isAdmin bool, in RelationInput) (*Relation, error)
+	DeleteUserRelation(ctx context.Context, userID uint64, isAdmin bool, id uint64) error
 
 	// EnsurePointsExist is the port other modules use to validate references.
 	EnsurePointsExist(ctx context.Context, ids []uint64) error
@@ -606,6 +608,63 @@ func (s *service) CreateRelation(ctx context.Context, in RelationInput) (*Relati
 }
 
 func (s *service) DeleteRelation(ctx context.Context, id uint64) error {
+	return s.repo.DeleteRelation(ctx, id)
+}
+
+func (s *service) pointVisibility(ctx context.Context, userID, pointID uint64) (visible bool, owned bool, err error) {
+	p, err := s.repo.FindPoint(ctx, pointID)
+	if err != nil {
+		return false, false, err
+	}
+	d, err := s.repo.FindDomain(ctx, p.DomainID)
+	if err != nil {
+		return false, false, err
+	}
+	visible = d.OwnerUserID == nil || *d.OwnerUserID == 0 || *d.OwnerUserID == userID
+	owned = p.CreatedBy == userID || (d.OwnerUserID != nil && *d.OwnerUserID == userID)
+	return visible, owned, nil
+}
+
+func (s *service) CreateUserRelation(ctx context.Context, userID uint64, isAdmin bool, in RelationInput) (*Relation, error) {
+	if in.SourceID == in.TargetID {
+		return nil, ErrSelfRelation
+	}
+	srcVis, srcOwn, err := s.pointVisibility(ctx, userID, in.SourceID)
+	if err != nil {
+		return nil, err
+	}
+	dstVis, dstOwn, err := s.pointVisibility(ctx, userID, in.TargetID)
+	if err != nil {
+		return nil, err
+	}
+	if !srcVis || !dstVis {
+		return nil, ErrPointNotFound
+	}
+	if !isAdmin && !srcOwn && !dstOwn {
+		return nil, errs.ErrForbidden.WithMessage("仅支持在个人专属知识点之间、或个人知识点与公共知识点之间建立关联")
+	}
+	return s.CreateRelation(ctx, in)
+}
+
+func (s *service) DeleteUserRelation(ctx context.Context, userID uint64, isAdmin bool, id uint64) error {
+	rel, err := s.repo.FindRelationByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	srcVis, srcOwn, err := s.pointVisibility(ctx, userID, rel.SourceID)
+	if err != nil {
+		return err
+	}
+	dstVis, dstOwn, err := s.pointVisibility(ctx, userID, rel.TargetID)
+	if err != nil {
+		return err
+	}
+	if !srcVis || !dstVis {
+		return ErrRelationNotFound
+	}
+	if !isAdmin && !srcOwn && !dstOwn {
+		return errs.ErrForbidden.WithMessage("仅支持删除涉及个人专属知识点的关联关系")
+	}
 	return s.repo.DeleteRelation(ctx, id)
 }
 

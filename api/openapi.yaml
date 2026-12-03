@@ -589,6 +589,28 @@ paths:
       operationId: deleteUserPoint
       responses:
         "204": { description: Deleted }
+  /knowledge/custom/relations:
+    post:
+      tags: [knowledge]
+      operationId: createUserRelation
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RelationInput" } } } }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/Relation" } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /knowledge/custom/relations/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    delete:
+      tags: [knowledge]
+      operationId: deleteUserRelation
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Error" }
   /knowledge/templates/apply:
     post:
       tags: [knowledge]
@@ -2713,9 +2735,11 @@ components:
       type: object
       required: [source, target, type]
       properties:
+        id: { type: integer, format: int64 }
         source: { type: integer, format: int64 }
         target: { type: integer, format: int64 }
         type: { type: string, enum: [contains, prerequisite, related, extends] }
+        editable: { type: boolean }
     GraphCategory:
       type: object
       required: [id, name, color]
