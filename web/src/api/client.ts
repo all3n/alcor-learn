@@ -320,6 +320,10 @@ export const api = {
   relations: () => request<Relation[]>('/knowledge/relations'),
   createRelation: (body: Record<string, unknown>) => request<Relation>('/admin/knowledge/relations', { method: 'POST', body: JSON.stringify(body), skipActAs: true }),
   deleteRelation: (id: number) => request<void>(`/admin/knowledge/relations/${id}`, { method: 'DELETE', skipActAs: true }),
+  createUserRelation: (body: { source_id: number; target_id: number; type: 'prerequisite' | 'related' | 'extends' }) =>
+    request<Relation>('/knowledge/custom/relations', { method: 'POST', body: JSON.stringify(body) }),
+  deleteUserRelation: (id: number) =>
+    request<void>(`/knowledge/custom/relations/${id}`, { method: 'DELETE' }),
   contentChannels: (admin = false) => request<ContentChannel[]>(`${admin ? '/admin' : ''}/content/channels`, { skipActAs: admin }),
   contentItems: (query: Record<string, unknown> = {}) => request<Page<ContentItem>>('/content/items', { query }),
   contentItem: (id: number) => request<ContentItem>(`/content/items/${id}`),
