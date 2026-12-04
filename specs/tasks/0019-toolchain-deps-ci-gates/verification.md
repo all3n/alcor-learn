@@ -1,0 +1,40 @@
+# 0019 验证记录
+
+## 升级前基线（2026-12-05）
+
+| 检查 | 结果 |
+| --- | --- |
+| `go version` | go1.22.3 darwin/arm64 |
+| `cd server && go test ./...` | 17 个有测试的包全部通过，`internal/app` 5.1s |
+| `cd server && go test -race ./...` | 通过，无数据竞争告警 |
+| `cd server && govulncheck ./...` | 57 个可达漏洞：标准库相关 52 条、依赖相关 13 条 |
+| `cd server && gofmt -l .` | 7 个文件未格式化 |
+| `golangci-lint v1.61.0 run ./...` | 6 个问题（errcheck 1、unused 1、govet printf 3、ineffassign 1） |
+| `golangci-lint v2.15.0`（预演，启用 `std-error-handling`） | 25 个问题 |
+| `make test` 的前端部分 | 9 组 `node --test` 与 `tsc --noEmit` 全部通过 |
+
+## 验证计划
+
+按 `plan.md` 的检查点执行，下表命令在对应检查点完成后运行，结果记入「验证结果」。
+
+| 检查点 | 命令 | 通过标准 |
+| --- | --- | --- |
+| 2 | `cd server && go vet ./... && go test -race ./...` | 全部通过 |
+| 2 | `actionlint .github/workflows/ci.yml` | 无输出 |
+| 3 | `cd server && govulncheck ./...` | 可达漏洞数为 0 |
+| 3 | `make build && ./bin/alcor version` | 正常输出版本信息 |
+| 3 | `docker build .` | 镜像构建成功 |
+| 4 | `cd server && gofmt -l .` | 无输出 |
+| 4 | `cd server && golangci-lint run ./...` | 无问题 |
+| 5 | `make test`、`make lint`、`make vulncheck` | 全部通过 |
+
+## 验证结果
+
+待实施后填写。
+
+## 残余风险与说明
+
+- 工作流在推送到 GitHub 之前无法真实执行，首次推送后需要观察一次运行结果。
+- Go 的历史 GODEBUG 默认值随 `go.mod` 声明一并切换，真实的外网 HTTPS 调用（GitHub、arXiv、RSS、LLM、TTS）不在自动化测试覆盖内。
+- `modernc.org/sqlite` 跨越多个版本，建议用现有数据库的副本做一次启动冒烟，不直接在运行中的库上验证。
+- 运行在 `127.0.0.1:18137` 的服务（PID 40838）不会被本任务重启。

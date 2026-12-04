@@ -53,6 +53,35 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | 知识点关联按需展开、聚焦子图与个人关系维护 | verified | [0016-knowledge-relation-expansion](tasks/0016-knowledge-relation-expansion/README.md) |
 | 学习概览全量可点击跳转详情与目标页筛选联动 | verified | [0017-dashboard-click-navigation](tasks/0017-dashboard-click-navigation/README.md) |
 | 个人档案出生日期自动计算周岁并锁定年龄输入 | verified | [0018-profile-birthdate-auto-age](tasks/0018-profile-birthdate-auto-age/README.md) |
+| Go 工具链与依赖升级、CI 门禁补齐 | agreed | [0019-toolchain-deps-ci-gates](tasks/0019-toolchain-deps-ci-gates/README.md) |
+
+## 待排期改进
+
+以下各项来自 2026-12-05 的全项目评审，尚未建立任务目录。新建任务时从本表移除对应行，并在任务 `requirements.md` 的背景中引用对应证据。涉及后端代码的项应在 0019 完成后进行，避免与依赖升级冲突；“建议归入”只是分组建议，任务名和序号在建立时确定。
+
+| 优先级 | 改进项 | 现状证据 | 建议归入 |
+| --- | --- | --- | --- |
+| 高 | 镜像内置配置使用占位密钥，且能通过 release 模式校验 | `Dockerfile:23` 烤入 `config.example.yaml`；`config.go:615` 在 release 模式下只拒绝开发默认密钥 | 交付加固 |
+| 高 | 登录接口与 AI、TTS 等高成本接口没有限流 | 全仓没有限流实现；`app.go:315` 的中间件链只有 RequestID、Recovery、AccessLog、CORS | 后端安全加固 |
+| 高 | JSON 接口没有全局请求体大小上限 | 只有 `textbook/handler.go:137`、`language/handler.go:315` 两个上传端点使用 `MaxBytesReader` | 后端安全加固 |
+| 高 | 令牌无法吊销，改密后旧令牌继续有效 | 无状态 HS256，没有 jti 或黑名单；`user/service.go:422` 的 `ChangePassword` 只更新哈希 | 后端安全加固 |
+| 中 | 没有全局安全响应头；`server.mode` 默认 `debug`；`/healthz` 向未认证调用方返回原始错误 | `config.go:236`；`app.go:351` | 后端安全加固 |
+| 中 | 插件 registry 的 HTTP 客户端没有整体超时；LIKE 关键字未转义 `%`、`_` | `plugins/registry.go:157`；6 个仓库各有 1 处 | 后端安全加固 |
+| 高 | 前端没有 ErrorBoundary；401 只清除 token，不退出登录 | `web/src/App.tsx:126`；`web/src/api/client.ts:124` | 前端健壮性 |
+| 中 | 概览、学习记录、掌握度页没有错误态；AI 生成没有超时与取消；闪卡复习失败没有提示 | `web/src/pages.tsx:72`；`web/src/api/client.ts:111`；`web/src/vocab-flashcard.tsx:74` | 前端健壮性 |
+| 中 | 生产构建输出 source map；ECharts 全量引入 | `web/vite.config.ts:10`；`web/dist` 中 `.map` 共 15.4MB | 前端健壮性 |
+| 中 | 没有 `.dockerignore`；健康检查使用 `alcor version`；部署脚本没有等待与回滚 | `compose.yaml:20`；`scripts/deploy.sh:27` | 交付加固 |
+| 中 | 版本号来源不一致；密钥与密码长度阈值不一致 | `Makefile:2`（`dev`）对 `web/package.json`（0.1.0）；`config.go:612`（16/8）对 `scripts/deploy.sh:16`（32/12） | 交付加固 |
+| 中 | GitHub Actions 未升级到最新大版本、未按提交哈希固定；CI 不验证 Docker 镜像构建；compose 没有资源限制与备份指引 | `.github/workflows/ci.yml`；`compose.yaml` | 交付加固 |
+| 中 | `textbook`、`english1000h` 仓库绕过 `database.Conn`；跨模块写入错误被吞；手动同步的 goroutine 脱离生命周期管理 | `textbook/repository.go:32`；`english1000h/service.go:334`；`content/handler.go:169` | 后端可维护性 |
+| 中 | N+1 查询与全量加载；交卷使用进程级全局锁；speech 模块直接依赖 language 仓库 | `language/service.go:379`；`study/practice.go:135`；`app.go:135` | 后端可维护性 |
+| 中 | 超大函数职责混杂；GORM 日志走独立的 stderr 管道；app 集成测试脚手架重复 | `language/wordbooks.go:753`；`database/database.go:106` | 后端可维护性 |
+| 低 | 36 处 `Close` 与打印调用的未检查错误被 0019 的 lint 预设排除，其中写入侧的 `Close` 没有逐处审计 | golangci-lint v2.15.0 不启用预设时的 errcheck 结果，见 [0019 设计](tasks/0019-toolchain-deps-ci-gates/design.md) | 后端可维护性 |
+| 中 | 巨型组件与重复的 helper；请求体类型大量使用 `Record<string, unknown>` | `web/src/textbooks.tsx`（45 个 `useState`）；`web/src/api/client.ts`（44 处） | 前端可维护性 |
+| 中 | 缺 eslint、prettier；缺组件与 hooks 测试 | `web/` 没有 lint 配置；测试只覆盖纯逻辑模块 | 前端可维护性 |
+| 低 | 切换视角后 `pages.tsx`、`profile.tsx` 没有按用户重挂载；登录表单预填 `admin` | `web/src/App.tsx` 的路由里只有 4 个页面带 `key={activeUser?.id}`；`web/src/pages.tsx:53` | 前端可维护性 |
+| 低 | README「规格与契约」只列出 6/18 个任务；没有 LICENSE、CHANGELOG、SECURITY.md | `README.md:182` | 仓库卫生 |
+| 低 | `make test` 依赖会改动被跟踪文件的 `gen`；`config.example.yaml` 缺 `cors_origins` | `Makefile:12` | 仓库卫生 |
 
 ## 新任务流程
 
