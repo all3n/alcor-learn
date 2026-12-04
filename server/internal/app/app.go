@@ -39,13 +39,13 @@ import (
 
 // Services exposes the wired services (used by CLI commands such as seed).
 type Services struct {
-	Users     user.Service
-	Knowledge knowledge.Service
-	Language  language.Service
-	Learning  learning.Service
-	Mastery   mastery.Service
-	Plugins   plugins.Service
-	Content   content.Service
+	Users        user.Service
+	Knowledge    knowledge.Service
+	Language     language.Service
+	Learning     learning.Service
+	Mastery      mastery.Service
+	Plugins      plugins.Service
+	Content      content.Service
 	AI           *ai.Service
 	Study        *study.Service
 	Speech       *speech.Service
@@ -277,7 +277,9 @@ func (a *App) RunBackground(ctx context.Context) error {
 	case <-ctx.Done():
 		cancel()
 		for range started {
-			<-errCh
+			if err := <-errCh; err != nil {
+				a.Logger.Warn("background runner stopped with error", "error", err)
+			}
 		}
 		return nil
 	case err := <-errCh:

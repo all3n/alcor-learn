@@ -17,11 +17,11 @@ import (
 )
 
 const (
-	maxTreeJSONBytes      int64 = 16 << 20  // 16 MiB
-	maxPartDownloadBytes  int64 = 150 << 20 // 150 MiB per chunk
-	maxMergedPDFBytes     int64 = 350 << 20 // 350 MiB combined PDF
-	chinaTextbookTreeAPI        = "https://api.github.com/repos/TapXWorld/ChinaTextbook/git/trees/master?recursive=1"
-	chinaTextbookRawBase        = "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master"
+	maxTreeJSONBytes     int64 = 16 << 20  // 16 MiB
+	maxPartDownloadBytes int64 = 150 << 20 // 150 MiB per chunk
+	maxMergedPDFBytes    int64 = 350 << 20 // 350 MiB combined PDF
+	chinaTextbookTreeAPI       = "https://api.github.com/repos/TapXWorld/ChinaTextbook/git/trees/master?recursive=1"
+	chinaTextbookRawBase       = "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master"
 )
 
 // TextbookFetcher abstracts remote HTTPS downloads from TapXWorld/ChinaTextbook for testability.

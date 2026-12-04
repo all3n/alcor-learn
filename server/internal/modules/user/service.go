@@ -233,7 +233,7 @@ func (s *service) Create(ctx context.Context, in CreateInput) (*User, error) {
 		PasswordHash: hash, Role: role, Status: StatusActive,
 		BirthDate: strings.TrimSpace(in.BirthDate), Age: in.Age,
 		LearnerStage: stage, GradeOrTitle: strings.TrimSpace(in.GradeOrTitle),
-		LearningGoal: strings.TrimSpace(in.LearningGoal),
+		LearningGoal:       strings.TrimSpace(in.LearningGoal),
 		FocusDomainIDsJSON: encodeJSONSlice(in.FocusDomainIDs),
 		FocusTopicsJSON:    encodeJSONSlice(in.FocusTopics),
 	}

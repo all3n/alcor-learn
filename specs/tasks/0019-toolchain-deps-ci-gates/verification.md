@@ -42,6 +42,9 @@
 | 3 | `docker build .` | 失败于 web 阶段：镜像内 corepack 取到 pnpm 12.26.0，`ERR_PNPM_IGNORED_BUILDS`；与本检查点改动无关，见 Checkpoint 3b |
 | 3b | `docker build -t alcor-learn:0019-verify .` | 通过，105s；基础镜像为 `golang:1.27-alpine`、`node:24-alpine`、distroless |
 | 3b | `docker run --rm alcor-learn:0019-verify version` | 输出 `alcor dev (commit none, built unknown, go1.27.4)` |
+| 4 | `cd server && gofmt -l .` | 无输出（清理前 7 个文件） |
+| 4 | `make lint` | 通过；golangci-lint v2.15.0 报告 `0 issues.`（清理前 25 个） |
+| 4 | `cd server && go test ./... -count=1` | 17 个有测试的包全部通过，`internal/app` 4.6s |
 
 ## 残余风险与说明
 

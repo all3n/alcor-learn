@@ -327,7 +327,7 @@ func (s *service) SaveLessonProgress(ctx context.Context, userID uint64, in Less
 			logTitle = string([]rune(logTitle)[:120])
 		}
 		var body strings.Builder
-		body.WriteString(fmt.Sprintf("章节：%s（%s）\n路径：%s", title, group, clean))
+		fmt.Fprintf(&body, "章节：%s（%s）\n路径：%s", title, group, clean)
 		if strings.TrimSpace(row.Notes) != "" {
 			body.WriteString("\n\n阅读笔记：\n" + strings.TrimSpace(row.Notes))
 		}
@@ -570,7 +570,7 @@ func (s *service) CheckinDrill(ctx context.Context, userID, id uint64, in Checki
 			title = string([]rune(title)[:120])
 		}
 		var content strings.Builder
-		content.WriteString(fmt.Sprintf("训练主题：%s\n跟读遍数：+%d 遍（累计 %d 分钟）", row.Title, maxInt(in.ShadowCount, 1), row.PracticeMinutes))
+		fmt.Fprintf(&content, "训练主题：%s\n跟读遍数：+%d 遍（累计 %d 分钟）", row.Title, maxInt(in.ShadowCount, 1), row.PracticeMinutes)
 		if row.ChineseDraft != "" {
 			content.WriteString("\n\n中文想法：\n" + row.ChineseDraft)
 		}

@@ -71,11 +71,11 @@ func (service *Service) voiceList(ctx context.Context, id, code string) ([]Voice
 	}
 	provider := service.providers[id]
 	if provider == nil {
-		return nil, unavailable
+		return nil, errUnavailable
 	}
 	voices, err := provider.Voices(ctx, code)
 	if err != nil {
-		return nil, unavailable
+		return nil, errUnavailable
 	}
 	service.mu.Lock()
 	if len(service.voices) >= 128 {
@@ -108,7 +108,7 @@ func (service *Service) Providers(ctx context.Context, userID uint64, code strin
 		if service.providers[id] != nil {
 			voices, err := service.voiceList(ctx, id, code)
 			if err != nil {
-				descriptor.Message = unavailable.Error()
+				descriptor.Message = errUnavailable.Error()
 			} else if len(voices) == 0 {
 				descriptor.Message = "此渠道暂无该语言的可用音色"
 			} else {
@@ -213,7 +213,7 @@ func (service *Service) Synthesize(ctx context.Context, userID uint64, input Inp
 		pending.err = errs.ErrConflict.WithMessage("发音请求较多，请稍后重试")
 	}
 	if pending.err == nil && (len(pending.audio.Data) == 0 || len(pending.audio.Data) > maxAudio || !isMP3(pending.audio.MIME)) {
-		pending.err = unavailable
+		pending.err = errUnavailable
 	}
 	if pending.err != nil && !errors.Is(pending.err, errs.ErrConflict) {
 		pending.err = errs.ErrInternal.WithMessage("发音失败，请检查渠道配置、额度或稍后重试")

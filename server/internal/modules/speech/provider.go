@@ -15,7 +15,7 @@ import (
 
 const maxAudio = 5 * 1024 * 1024
 
-var unavailable = errors.New("发音渠道暂时不可用，请检查配置、额度或稍后重试")
+var errUnavailable = errors.New("发音渠道暂时不可用，请检查配置、额度或稍后重试")
 var localePattern = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`)
 
 type Provider interface {
@@ -52,11 +52,11 @@ func NewProviders(cfg config.SpeechConfig, transport http.RoundTripper) map[stri
 func readResponse(response *http.Response, limit int64) ([]byte, error) {
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, unavailable
+		return nil, errUnavailable
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil || len(data) == 0 || int64(len(data)) > limit {
-		return nil, unavailable
+		return nil, errUnavailable
 	}
 	return data, nil
 }

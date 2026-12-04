@@ -780,9 +780,9 @@ func (s *service) LogStudy(ctx context.Context, userID, id uint64, in LogStudyIn
 		title = string([]rune(title)[:120])
 	}
 	var contentBuf strings.Builder
-	contentBuf.WriteString(fmt.Sprintf("教材：《%s》", book.Title))
+	fmt.Fprintf(&contentBuf, "教材：《%s》", book.Title)
 	if book.Stage != "" || book.Subject != "" {
-		contentBuf.WriteString(fmt.Sprintf("（%s · %s", book.Stage, book.Subject))
+		fmt.Fprintf(&contentBuf, "（%s · %s", book.Stage, book.Subject)
 		if book.Edition != "" {
 			contentBuf.WriteString(" · " + book.Edition)
 		}
@@ -790,9 +790,9 @@ func (s *service) LogStudy(ctx context.Context, userID, id uint64, in LogStudyIn
 	}
 	if book.CurrentPage > 0 {
 		if book.TotalPages > 0 {
-			contentBuf.WriteString(fmt.Sprintf("\n当前阅读进度：第 %d / %d 页", book.CurrentPage, book.TotalPages))
+			fmt.Fprintf(&contentBuf, "\n当前阅读进度：第 %d / %d 页", book.CurrentPage, book.TotalPages)
 		} else {
-			contentBuf.WriteString(fmt.Sprintf("\n当前阅读进度：第 %d 页", book.CurrentPage))
+			fmt.Fprintf(&contentBuf, "\n当前阅读进度：第 %d 页", book.CurrentPage)
 		}
 	}
 	if trimmed := strings.TrimSpace(in.Summary); trimmed != "" {

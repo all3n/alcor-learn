@@ -16,14 +16,14 @@ func TestVendorStoreOrderingAndContainmentSecurity(t *testing.T) {
 	repoDir := filepath.Join(vendorDir, filepath.FromSlash(english1000h.VendorRepo))
 
 	files := map[string]string{
-		"1000-hours/intro.md":                                   "# 简要说明\nintro",
-		"1000-hours/sounds-of-american-english/3.1.10-x.md":     "# 3.1.10. x\nx",
-		"1000-hours/sounds-of-american-english/3.1.2-ɑ.md":      "# 3.1.2. ɑ\nɑ",
-		"1000-hours/sounds-of-american-english/0-intro.md":      "# 语音塑造\n0",
-		"1000-hours/public/images/mouth.svg":                    "<svg></svg>",
-		"1000-hours/public/audios/a.mp3":                        "ID3dummy",
-		"book/chapter1.md":                                      "# 第一章 起点\nch1",
-		"enjoy/src/secret.md":                                   "# enjoy source should be ignored",
+		"1000-hours/intro.md":                               "# 简要说明\nintro",
+		"1000-hours/sounds-of-american-english/3.1.10-x.md": "# 3.1.10. x\nx",
+		"1000-hours/sounds-of-american-english/3.1.2-ɑ.md":  "# 3.1.2. ɑ\nɑ",
+		"1000-hours/sounds-of-american-english/0-intro.md":  "# 语音塑造\n0",
+		"1000-hours/public/images/mouth.svg":                "<svg></svg>",
+		"1000-hours/public/audios/a.mp3":                    "ID3dummy",
+		"book/chapter1.md":                                  "# 第一章 起点\nch1",
+		"enjoy/src/secret.md":                               "# enjoy source should be ignored",
 	}
 	for rel, body := range files {
 		full := filepath.Join(repoDir, filepath.FromSlash(rel))

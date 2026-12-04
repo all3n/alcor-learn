@@ -360,15 +360,7 @@ type LanguageSummaryDTO struct {
 
 // ToProfileDTO maps a Profile.
 func ToProfileDTO(p Profile) ProfileDTO {
-	return ProfileDTO{
-		ID: p.ID, UserID: p.UserID, LanguageCode: p.LanguageCode, LanguageName: p.LanguageName,
-		CurrentLevel: p.CurrentLevel, TargetLevel: p.TargetLevel,
-		BaseVocabSize: p.BaseVocabSize, TargetVocabSize: p.TargetVocabSize,
-		ListeningScore: p.ListeningScore, SpeakingScore: p.SpeakingScore,
-		ReadingScore: p.ReadingScore, WritingScore: p.WritingScore,
-		ImmersionMinutes: p.ImmersionMinutes, Notes: p.Notes,
-		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
-	}
+	return ProfileDTO(p)
 }
 
 // IsVocabDue returns whether a vocabulary item is currently due for review.

@@ -50,7 +50,7 @@ func New(db *gorm.DB) *Migrator {
 		TableName:                 TableName,
 		IDColumnName:              "id",
 		IDColumnSize:              255,
-		UseTransaction:            db.Dialector.Name() != "mysql", // MySQL DDL is not transactional
+		UseTransaction:            db.Name() != "mysql", // MySQL DDL is not transactional
 		ValidateUnknownMigrations: true,
 	}
 	return &Migrator{db: db, gm: gormigrate.New(db, opts, all())}

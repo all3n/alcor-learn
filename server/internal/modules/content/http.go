@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -149,11 +148,4 @@ func resolvePublic(ctx context.Context, resolver Resolver, host string) ([]net.I
 
 func isPublicIP(ip net.IP) bool {
 	return ip != nil && !ip.IsLoopback() && !ip.IsPrivate() && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() && !ip.IsUnspecified() && !ip.IsMulticast()
-}
-
-func portOrDefault(value *url.URL) string {
-	if value.Port() != "" {
-		return value.Port()
-	}
-	return strconv.Itoa(443)
 }

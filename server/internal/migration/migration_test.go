@@ -181,7 +181,7 @@ func TestChinaTextbooksMigration(t *testing.T) {
 			"id": 1, "user_id": 7, "source_type": "chinatextbook", "source_repo": "TapXWorld/ChinaTextbook",
 			"source_path": "小学/数学/人教版/一年级上册.pdf", "part_paths_json": `["小学/数学/人教版/一年级上册.pdf"]`,
 			"title": "一年级上册", "stage": "小学", "subject": "数学", "edition": "人教版", "grade": "一年级上册",
-			"local_path": "TapXWorld/ChinaTextbook/pdfs/小学/数学/人教版/一年级上册.pdf",
+			"local_path":      "TapXWorld/ChinaTextbook/pdfs/小学/数学/人教版/一年级上册.pdf",
 			"file_size_bytes": 1024, "part_count": 1, "current_page": 1, "total_pages": 120,
 			"notes": "", "tags": "小学,数学", "created_at": now, "updated_at": now,
 		}).Error)

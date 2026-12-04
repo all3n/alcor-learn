@@ -90,7 +90,7 @@ formatters:
 | staticcheck QF1012 | 6 | `english1000h/service.go:330`、`:573`，`textbook/service.go:783`、`:785`、`:793`、`:795`，`WriteString(fmt.Sprintf(...))` 改为 `fmt.Fprintf` |
 | staticcheck S1016 | 4 | `knowledge/model.go:149`、`knowledge/service.go:578`、`language/model.go:363`、`language/wordbooks.go:254`，逐字段赋值的结构体字面量改为类型转换 |
 | staticcheck QF1008 | 2 | `migration/migration.go:53`、`migration/m20261130_0003_user_profiles_family.go:79`，选择器中去掉内嵌字段名 `Dialector` |
-| staticcheck QF1001 | 1 | `plugins/registry.go:150`，按德摩根定律改写条件 |
+| staticcheck QF1001 | 1 | `plugins/registry.go:150`，条件提取为命名变量 `insecureScheme`，按德摩根定律改写 |
 | staticcheck ST1012 | 1 | `speech/provider.go:18` 的错误变量 `unavailable` 改名为 `errUnavailable`，同步修改 `speech/service.go`、`speech/google.go`、`speech/youdao.go` 中的引用 |
 | unused | 1 | `content/http.go:154` 的 `portOrDefault` 未被使用，删除 |
 

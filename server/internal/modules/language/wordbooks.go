@@ -251,15 +251,7 @@ func (s *service) SubscribeCatalogBook(ctx context.Context, userID uint64, catal
 
 	rows := make([]ParsedVocabRow, len(cb.Words))
 	for i, w := range cb.Words {
-		rows[i] = sanitizeParsedRow(ParsedVocabRow{
-			Term:         w.Term,
-			Phonetic:     w.Phonetic,
-			PartOfSpeech: w.PartOfSpeech,
-			Meaning:      w.Meaning,
-			Example:      w.Example,
-			Topic:        w.Topic,
-			Tags:         w.Tags,
-		})
+		rows[i] = sanitizeParsedRow(ParsedVocabRow(w))
 	}
 
 	var resultBook VocabBook
