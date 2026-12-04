@@ -8,6 +8,7 @@
 - CI 使用 `actions/setup-go@v7`，配置 `go-version: '1.27'` 与 `check-latest: true`，始终取最新的 1.27.x 补丁。
 - `Dockerfile` 的构建镜像从 `golang:1.22-alpine` 改为 `golang:1.27-alpine`。官方 Go 镜像不会自动下载新工具链，镜像版本必须与 `go.mod` 同批升级，否则构建失败。
 - Go 1.27 要求 macOS 13 及以上，当前开发机为 macOS 13（darwin 22.5.0），满足要求。
+- `Dockerfile` 用 `corepack install -g pnpm@10.10.0` 固定 pnpm 版本，与 CI 的 `pnpm/action-setup` 保持一致。只执行 `corepack enable` 时会取到最新的 pnpm 12，`pnpm install` 以 `ERR_PNPM_IGNORED_BUILDS` 失败。
 - `README.md`「本地开发」中的 Go 版本要求同步改为 1.27。
 
 ## 依赖升级范围与目标版本

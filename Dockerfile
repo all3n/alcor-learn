@@ -1,6 +1,6 @@
 FROM node:24-alpine AS web
 WORKDIR /src
-RUN corepack enable
+RUN corepack enable && corepack install -g pnpm@10.10.0
 COPY web/package.json web/pnpm-lock.yaml ./web/
 RUN pnpm -C web install --frozen-lockfile
 COPY api ./api
