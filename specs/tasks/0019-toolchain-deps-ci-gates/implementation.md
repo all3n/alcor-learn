@@ -3,7 +3,7 @@
 ## 进度总览
 
 - [x] Checkpoint 1：规格建立
-- [ ] Checkpoint 2：Go 工具链升级与 vet 修复
+- [x] Checkpoint 2：Go 工具链升级与 vet 修复
 - [ ] Checkpoint 3：依赖升级
 - [ ] Checkpoint 4：lint 配置与存量清理
 - [ ] Checkpoint 5：CI 门禁补齐
@@ -11,10 +11,20 @@
 
 ## 检查点日志
 
-### Checkpoint 1
+### Checkpoint 1 (`720bd13`)
 
 - 创建任务目录的六个规格文档；在 `specs/README.md` 登记任务并新增「待排期改进」。
 - 用户确认实施计划后，把状态更新为 `agreed`，并在 `plan.md` 记录确认与三项决定。
+
+### Checkpoint 2
+
+- `server/go.mod`：`go` 声明升到 1.27.0，新增 `toolchain go1.27.4`；本机 `go` 命令经 `GOTOOLCHAIN=auto` 自动切换到 go1.27.4。
+- `modules/language/remote_import.go:105`、`modules/textbook/fetcher.go:105`、`:139`：去掉 `WithMessage` 里的 `fmt.Sprintf`，改为直接传入格式串与参数，错误文案不变。
+- `Dockerfile`：构建镜像改为 `golang:1.27-alpine`。
+- `.github/workflows/ci.yml`：`actions/setup-go` 升到 v7，改用 `go-version: '1.27'` 与 `check-latest: true`。
+- `README.md`：本地开发的 Go 版本要求改为 1.27。
+- 验证通过：`go vet ./...`、`go test -race ./...`（17 个包）、`actionlint`。
+- 状态更新为 `in_progress`。
 
 ## 实施前预演
 

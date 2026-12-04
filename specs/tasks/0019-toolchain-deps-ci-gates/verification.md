@@ -30,7 +30,12 @@
 
 ## 验证结果
 
-待实施后填写。
+| 检查点 | 命令 | 结果 |
+| --- | --- | --- |
+| 1 | 文档齐全性与相对链接检查 | 六个文档齐全，相对链接全部可解析 |
+| 2 | `cd server && go vet ./...` | 无输出，通过 |
+| 2 | `cd server && go test -race ./... -count=1` | 17 个有测试的包全部通过，`internal/app` 47.8s |
+| 2 | `actionlint .github/workflows/ci.yml` | 无输出，通过 |
 
 ## 残余风险与说明
 

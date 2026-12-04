@@ -6,7 +6,7 @@
 
 ## 本地开发
 
-要求 Go 1.22、Node.js 24 和 pnpm 10。
+要求 Go 1.27、Node.js 24 和 pnpm 10。
 
 ```bash
 pnpm -C web install

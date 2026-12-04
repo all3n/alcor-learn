@@ -53,7 +53,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | 知识点关联按需展开、聚焦子图与个人关系维护 | verified | [0016-knowledge-relation-expansion](tasks/0016-knowledge-relation-expansion/README.md) |
 | 学习概览全量可点击跳转详情与目标页筛选联动 | verified | [0017-dashboard-click-navigation](tasks/0017-dashboard-click-navigation/README.md) |
 | 个人档案出生日期自动计算周岁并锁定年龄输入 | verified | [0018-profile-birthdate-auto-age](tasks/0018-profile-birthdate-auto-age/README.md) |
-| Go 工具链与依赖升级、CI 门禁补齐 | agreed | [0019-toolchain-deps-ci-gates](tasks/0019-toolchain-deps-ci-gates/README.md) |
+| Go 工具链与依赖升级、CI 门禁补齐 | in_progress | [0019-toolchain-deps-ci-gates](tasks/0019-toolchain-deps-ci-gates/README.md) |
 
 ## 待排期改进
 
