@@ -45,6 +45,10 @@
 | 4 | `cd server && gofmt -l .` | 无输出（清理前 7 个文件） |
 | 4 | `make lint` | 通过；golangci-lint v2.15.0 报告 `0 issues.`（清理前 25 个） |
 | 4 | `cd server && go test ./... -count=1` | 17 个有测试的包全部通过，`internal/app` 4.6s |
+| 5 | `actionlint .github/workflows/ci.yml` | 无输出，通过 |
+| 5 | `make test` | 通过，17s；Go 17 个包，前端 9 组共 42 个用例；`gen` 未改动 `schema.d.ts` |
+| 5 | `make lint` | 通过；golangci-lint 报告 `0 issues.` |
+| 5 | `make vulncheck` | 通过；可达漏洞数为 0 |
 
 ## 残余风险与说明
 

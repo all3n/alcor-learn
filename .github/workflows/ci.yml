@@ -28,8 +28,18 @@ jobs:
       - run: pnpm -C web install --frozen-lockfile
       - run: pnpm -C web gen:api
       - run: git diff --exit-code -- web/src/api/schema.d.ts
+      - run: make test-web
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: server
       - run: go test ./...
         working-directory: server
+      - uses: golang/govulncheck-action@v1
+        with:
+          go-version-input: '1.27'
+          work-dir: ./server
+          cache-dependency-path: server/go.sum
       - run: pnpm -C web typecheck
       - run: pnpm -C web build
       - name: Build single binary
