@@ -52,6 +52,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | ZuodaoTech/everyone-can-use-english 深度整合（《一千小时》《人人都能用英语》与跟读训练工作台） | verified | [0015-everyone-can-use-english](tasks/0015-everyone-can-use-english/README.md) |
 | 知识点关联按需展开、聚焦子图与个人关系维护 | verified | [0016-knowledge-relation-expansion](tasks/0016-knowledge-relation-expansion/README.md) |
 | 学习概览全量可点击跳转详情与目标页筛选联动 | verified | [0017-dashboard-click-navigation](tasks/0017-dashboard-click-navigation/README.md) |
+| 个人档案出生日期自动计算周岁并锁定年龄输入 | verified | [0018-profile-birthdate-auto-age](tasks/0018-profile-birthdate-auto-age/README.md) |
 
 ## 新任务流程
 
