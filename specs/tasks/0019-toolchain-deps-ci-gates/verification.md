@@ -36,6 +36,10 @@
 | 2 | `cd server && go vet ./...` | 无输出，通过 |
 | 2 | `cd server && go test -race ./... -count=1` | 17 个有测试的包全部通过，`internal/app` 47.8s |
 | 2 | `actionlint .github/workflows/ci.yml` | 无输出，通过 |
+| 3 | `cd server && go test -race ./... -count=1` | 17 个有测试的包全部通过，`internal/app` 47.2s |
+| 3 | `cd server && GOTOOLCHAIN="$(go env GOVERSION)" go run golang.org/x/vuln/cmd/govulncheck@latest ./...` | `No vulnerabilities found`，可达漏洞数为 0（升级前 57 个） |
+| 3 | `make build && ./bin/alcor version` | 通过，21s；输出 `alcor dev (commit f3e0830, …, go1.27.4)`，二进制 55MB |
+| 3 | `docker build .` | 失败于 web 阶段：镜像内 corepack 取到 pnpm 12.26.0，`ERR_PNPM_IGNORED_BUILDS`；与本检查点改动无关，见 Checkpoint 3b |
 
 ## 残余风险与说明
 

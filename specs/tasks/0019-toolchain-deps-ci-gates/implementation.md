@@ -4,7 +4,8 @@
 
 - [x] Checkpoint 1：规格建立
 - [x] Checkpoint 2：Go 工具链升级与 vet 修复
-- [ ] Checkpoint 3：依赖升级
+- [x] Checkpoint 3：依赖升级
+- [ ] Checkpoint 3b：Docker 镜像内固定 pnpm 版本（实施中新增）
 - [ ] Checkpoint 4：lint 配置与存量清理
 - [ ] Checkpoint 5：CI 门禁补齐
 - [ ] Checkpoint 6：验证归档
@@ -16,7 +17,7 @@
 - 创建任务目录的六个规格文档；在 `specs/README.md` 登记任务并新增「待排期改进」。
 - 用户确认实施计划后，把状态更新为 `agreed`，并在 `plan.md` 记录确认与三项决定。
 
-### Checkpoint 2
+### Checkpoint 2 (`f3e0830`)
 
 - `server/go.mod`：`go` 声明升到 1.27.0，新增 `toolchain go1.27.4`；本机 `go` 命令经 `GOTOOLCHAIN=auto` 自动切换到 go1.27.4。
 - `modules/language/remote_import.go:105`、`modules/textbook/fetcher.go:105`、`:139`：去掉 `WithMessage` 里的 `fmt.Sprintf`，改为直接传入格式串与参数，错误文案不变。
@@ -25,6 +26,14 @@
 - `README.md`：本地开发的 Go 版本要求改为 1.27。
 - 验证通过：`go vet ./...`、`go test -race ./...`（17 个包）、`actionlint`。
 - 状态更新为 `in_progress`。
+
+### Checkpoint 3
+
+- 按预演确定的目标版本逐个执行 `go get`，再显式钉住 `github.com/quic-go/quic-go@v0.59.1`，最后 `go mod tidy`。`server/go.mod` 与 `design.md` 的目标版本表一致。
+- `wazero`、`golang.org/x/text`、`gopkg.in/yaml.v3` 整理后标为直接依赖，代码本来就直接引用它们。
+- 验证通过：`go test -race ./...`（17 个包）；govulncheck 报告 0 个可达漏洞；`make build` 产物 `./bin/alcor version` 输出 `go1.27.4`。
+- 发现并记录：`go run pkg@version` 不会沿用主模块的工具链。直接运行 govulncheck 会被编译成 go1.26 版本，无法分析 go1.27 的包，报 `package requires newer Go version go1.27`。加上 `GOTOOLCHAIN=$(go env GOVERSION)` 后正常，`Makefile` 的 `vulncheck` 目标需要带这个设置。
+- `docker build` 在 web 阶段失败，原因是镜像内 pnpm 未固定版本，与本检查点的改动无关，修复见 Checkpoint 3b。
 
 ## 实施前预演
 

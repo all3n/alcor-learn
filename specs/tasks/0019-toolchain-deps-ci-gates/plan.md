@@ -6,7 +6,7 @@
 - 确认日期：2026-12-05
 - 确认范围：升级 Go 工具链到 1.27、升级后端依赖并清除可达漏洞、启用 golangci-lint v2（含 `std-error-handling` 预设）并清理 25 个存量问题、CI 增加前端测试与 govulncheck；验证过程执行 `make build` 与 `docker build`。
 - 依据：用户 2026-12-05 回复“确认”。
-- 范围变化：本机工具不重装。`make lint` 与 `make vulncheck` 改为通过 `go run` 运行固定版本，不覆盖 `~/go/bin` 中的已有工具。
+- 范围变化：本机工具不重装。`make lint` 与 `make vulncheck` 改为通过 `go run` 运行固定版本，不覆盖 `~/go/bin` 中的已有工具。验证 `docker build` 时发现镜像内 pnpm 未固定版本导致构建失败，新增 Checkpoint 3b 修复 `Dockerfile`。
 
 ## 决定记录
 
@@ -28,6 +28,11 @@
    - 文件：`server/go.mod`、`server/go.sum`。
    - 验证：`cd server && go test -race ./...`；`govulncheck ./...` 可达漏洞数为 0；`make build` 与 `./bin/alcor version`；`docker build`。
    - 提交：`build(deps): upgrade Go dependencies and pin quic-go security fix`。
+   - **Checkpoint 3b（实施中新增）— Docker 镜像内固定 pnpm 版本**
+     - 背景：验证 `docker build` 时发现 `Dockerfile` 只执行 `corepack enable`，镜像内取到最新的 pnpm 12.26.0，与 CI 和本机使用的 10.10.0 不一致，`pnpm install` 以 `ERR_PNPM_IGNORED_BUILDS` 失败。该问题在本任务之前已存在，CI 不构建镜像所以没有暴露。
+     - 文件：`Dockerfile`。
+     - 验证：`docker build .` 成功。
+     - 提交：`fix(docker): pin pnpm version in image build`。
 4. **Checkpoint 4 — lint 配置与存量清理**
    - 文件：`.golangci.yml`、`Makefile`（`lint` 目标）、`design.md`「lint 配置与基线」列出的 Go 文件。
    - 验证：`cd server && gofmt -l .` 无输出；`golangci-lint run ./...` 无问题；`go test ./...`。
