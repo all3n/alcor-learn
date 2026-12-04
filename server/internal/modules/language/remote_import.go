@@ -102,7 +102,7 @@ func (f *SafeDatasetFetcher) Fetch(ctx context.Context, rawURL string, maxBytes 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, errs.ErrBadRequest.WithMessage(fmt.Sprintf("远程词库返回状态 %d，请确认仓库文件路径有效", resp.StatusCode))
+		return nil, errs.ErrBadRequest.WithMessage("远程词库返回状态 %d，请确认仓库文件路径有效", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {

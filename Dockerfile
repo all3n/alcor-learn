@@ -7,7 +7,7 @@ COPY api ./api
 COPY web ./web
 RUN pnpm -C web build
 
-FROM golang:1.22-alpine AS server
+FROM golang:1.27-alpine AS server
 WORKDIR /src
 ARG VERSION=dev
 ARG COMMIT=none

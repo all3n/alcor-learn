@@ -102,7 +102,7 @@ func (f *SafeTextbookFetcher) FetchTree(ctx context.Context) ([]byte, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, errs.ErrBadRequest.WithMessage(fmt.Sprintf("GitHub 目录接口返回状态 %d，请稍后重试或执行 make vendor-datasets", resp.StatusCode))
+		return nil, errs.ErrBadRequest.WithMessage("GitHub 目录接口返回状态 %d，请稍后重试或执行 make vendor-datasets", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxTreeJSONBytes+1))
 	if err != nil {
@@ -136,7 +136,7 @@ func (f *SafeTextbookFetcher) DownloadFile(ctx context.Context, repoRelPath stri
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return 0, errs.ErrBadRequest.WithMessage(fmt.Sprintf("远程教材仓库返回状态 %d", resp.StatusCode))
+		return 0, errs.ErrBadRequest.WithMessage("远程教材仓库返回状态 %d", resp.StatusCode)
 	}
 
 	written, err := io.Copy(dst, io.LimitReader(resp.Body, maxBytes+1))
