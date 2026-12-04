@@ -8,7 +8,7 @@
 - [x] Checkpoint 3b：Docker 镜像内固定 pnpm 版本（实施中新增）
 - [x] Checkpoint 4：lint 配置与存量清理
 - [x] Checkpoint 5：CI 门禁补齐
-- [ ] Checkpoint 6：验证归档
+- [x] Checkpoint 6：验证归档
 
 ## 检查点日志
 
@@ -55,12 +55,18 @@
 - 偏差：QF1001 第一次按字面改写后仍被报告，改为先命名再判断的写法后通过。
 - 验证通过：`make lint`（`go vet`、`gofmt -l` 无输出、golangci-lint 报告 `0 issues.`）；`go test ./...`（17 个包）。
 
-### Checkpoint 5
+### Checkpoint 5 (`f1bf985`)
 
 - `.github/workflows/ci.yml`：新增三个步骤，其余不变。`make test-web` 运行前端测试；`golangci/golangci-lint-action@v9` 使用 v2.15.0，工作目录为 `server`；`golang/govulncheck-action@v1` 使用 Go 1.27，扫描 `server`。
 - `Makefile`：新增 `test-web` 与 `vulncheck` 目标，`test` 改为调用 `test-web`，行为不变；新增 `GOVULNCHECK` 变量。
 - `README.md`：「本地开发」补充 `make lint`、`make vulncheck` 与工具链自动切换的说明。
 - 验证通过：`actionlint`；`make test`（17s，Go 17 个包，前端 9 组共 42 个用例）；`make lint`（`0 issues.`）；`make vulncheck`（可达漏洞数为 0）。
+
+### Checkpoint 6
+
+- 用最终代码重新执行 `make build`，并在现有数据库的副本上完成启动冒烟，副本随后删除。
+- 最终复验通过：`go vet`、`go test -race ./...`、`make test`、`make lint`、`make vulncheck`、`actionlint`。
+- 写入 `verification.md`，把任务状态置为 `verified`，并更新 `specs/README.md`。
 
 ## 实施前预演
 
