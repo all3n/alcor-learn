@@ -40,6 +40,8 @@
 | 3 | `cd server && GOTOOLCHAIN="$(go env GOVERSION)" go run golang.org/x/vuln/cmd/govulncheck@latest ./...` | `No vulnerabilities found`，可达漏洞数为 0（升级前 57 个） |
 | 3 | `make build && ./bin/alcor version` | 通过，21s；输出 `alcor dev (commit f3e0830, …, go1.27.4)`，二进制 55MB |
 | 3 | `docker build .` | 失败于 web 阶段：镜像内 corepack 取到 pnpm 12.26.0，`ERR_PNPM_IGNORED_BUILDS`；与本检查点改动无关，见 Checkpoint 3b |
+| 3b | `docker build -t alcor-learn:0019-verify .` | 通过，105s；基础镜像为 `golang:1.27-alpine`、`node:24-alpine`、distroless |
+| 3b | `docker run --rm alcor-learn:0019-verify version` | 输出 `alcor dev (commit none, built unknown, go1.27.4)` |
 
 ## 残余风险与说明
 
