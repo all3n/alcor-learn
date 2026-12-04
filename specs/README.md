@@ -53,7 +53,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | 知识点关联按需展开、聚焦子图与个人关系维护 | verified | [0016-knowledge-relation-expansion](tasks/0016-knowledge-relation-expansion/README.md) |
 | 学习概览全量可点击跳转详情与目标页筛选联动 | verified | [0017-dashboard-click-navigation](tasks/0017-dashboard-click-navigation/README.md) |
 | 个人档案出生日期自动计算周岁并锁定年龄输入 | verified | [0018-profile-birthdate-auto-age](tasks/0018-profile-birthdate-auto-age/README.md) |
-| Go 工具链与依赖升级、CI 门禁补齐 | in_progress | [0019-toolchain-deps-ci-gates](tasks/0019-toolchain-deps-ci-gates/README.md) |
+| Go 工具链与依赖升级、CI 门禁补齐 | verified | [0019-toolchain-deps-ci-gates](tasks/0019-toolchain-deps-ci-gates/README.md) |
 
 ## 待排期改进
 
@@ -72,7 +72,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | 中 | 生产构建输出 source map；ECharts 全量引入 | `web/vite.config.ts:10`；`web/dist` 中 `.map` 共 15.4MB | 前端健壮性 |
 | 中 | 没有 `.dockerignore`；健康检查使用 `alcor version`；部署脚本没有等待与回滚 | `compose.yaml:20`；`scripts/deploy.sh:27` | 交付加固 |
 | 中 | 版本号来源不一致；密钥与密码长度阈值不一致 | `Makefile:2`（`dev`）对 `web/package.json`（0.1.0）；`config.go:612`（16/8）对 `scripts/deploy.sh:16`（32/12） | 交付加固 |
-| 中 | GitHub Actions 未升级到最新大版本、未按提交哈希固定；CI 不验证 Docker 镜像构建；compose 没有资源限制与备份指引 | `.github/workflows/ci.yml`；`compose.yaml` | 交付加固 |
+| 中 | 除 `actions/setup-go` 外的 GitHub Actions 未升级到最新大版本，也未按提交哈希固定；CI 不验证 Docker 镜像构建；compose 没有资源限制与备份指引；`web/package.json` 没有 `packageManager` 与 `engines` | `.github/workflows/ci.yml`；`compose.yaml`；`web/package.json` | 交付加固 |
 | 中 | `textbook`、`english1000h` 仓库绕过 `database.Conn`；跨模块写入错误被吞；手动同步的 goroutine 脱离生命周期管理 | `textbook/repository.go:32`；`english1000h/service.go:334`；`content/handler.go:169` | 后端可维护性 |
 | 中 | N+1 查询与全量加载；交卷使用进程级全局锁；speech 模块直接依赖 language 仓库 | `language/service.go:379`；`study/practice.go:135`；`app.go:135` | 后端可维护性 |
 | 中 | 超大函数职责混杂；GORM 日志走独立的 stderr 管道；app 集成测试脚手架重复 | `language/wordbooks.go:753`；`database/database.go:106` | 后端可维护性 |
