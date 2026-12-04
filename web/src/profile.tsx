@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Alert, App as AntApp, Button, Card, Col, Descriptions, Empty, Flex, Form, Input, InputNumber,
+  Alert, App as AntApp, Button, Card, Col, DatePicker, Descriptions, Empty, Flex, Form, Input, InputNumber,
   Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, Typography,
 } from 'antd'
 import {
@@ -14,6 +14,20 @@ import { api, ApiError, type Domain, type LinkedAccount, type Point, type ShareL
 import { KnowledgeImagesEditor } from './knowledge-visual'
 import { useAuth } from './auth'
 import { parseProfileTab } from './dashboard-navigation'
+import { parseBirthDateString, resolveProfileAgeState } from './profile-age'
+
+function toDayjsBirthDate(raw?: string | null) {
+  return parseBirthDateString(raw) ? dayjs(raw!) : null
+}
+
+function normalizeBirthDateSubmit(values: Record<string, unknown>) {
+  const state = resolveProfileAgeState(values.birth_date)
+  return {
+    ...values,
+    birth_date: state.birthDate,
+    ...(state.hasBirthDate && state.computedAge !== undefined ? { age: state.computedAge } : {}),
+  }
+}
 
 const { Title, Paragraph, Text } = Typography
 
@@ -60,6 +74,11 @@ export function ProfileFamilyPage() {
   const [domainForm] = Form.useForm()
   const [pointForm] = Form.useForm()
 
+  const profileBirthDate = Form.useWatch('birth_date', profileForm)
+  const childBirthDate = Form.useWatch('birth_date', childForm)
+  const profileAgeState = resolveProfileAgeState(profileBirthDate)
+  const childAgeState = resolveProfileAgeState(childBirthDate)
+
   const [childModal, setChildModal] = useState<{ open: boolean; editing?: User; relationLabel?: string }>({ open: false })
   const [shareModal, setShareModal] = useState(false)
   const [createdShare, setCreatedShare] = useState<ShareLink | null>(null)
@@ -73,11 +92,12 @@ export function ProfileFamilyPage() {
 
   useEffect(() => {
     if (activeUser) {
+      const ageState = resolveProfileAgeState(activeUser.birth_date)
       profileForm.setFieldsValue({
         display_name: activeUser.display_name,
         email: activeUser.email,
-        birth_date: activeUser.birth_date,
-        age: activeUser.age ?? undefined,
+        birth_date: toDayjsBirthDate(activeUser.birth_date),
+        age: ageState.hasBirthDate ? ageState.computedAge : (activeUser.age ?? undefined),
         learner_stage: activeUser.learner_stage || 'adult',
         grade_or_title: activeUser.grade_or_title,
         learning_goal: activeUser.learning_goal,
@@ -87,6 +107,18 @@ export function ProfileFamilyPage() {
       })
     }
   }, [activeUser, profileForm])
+
+  useEffect(() => {
+    if (profileAgeState.hasBirthDate && profileAgeState.computedAge !== undefined) {
+      profileForm.setFieldValue('age', profileAgeState.computedAge)
+    }
+  }, [profileAgeState.hasBirthDate, profileAgeState.computedAge, profileForm])
+
+  useEffect(() => {
+    if (childModal.open && childAgeState.hasBirthDate && childAgeState.computedAge !== undefined) {
+      childForm.setFieldValue('age', childAgeState.computedAge)
+    }
+  }, [childModal.open, childAgeState.hasBirthDate, childAgeState.computedAge, childForm])
 
   const saveProfile = useMutation({
     mutationFn: (values: Record<string, unknown>) => api.updateProfile(values),
@@ -246,9 +278,11 @@ export function ProfileFamilyPage() {
 
   const openCreateChild = () => {
     setChildModal({ open: true })
+    childForm.resetFields()
     childForm.setFieldsValue({
       relation_label: '父母',
       learner_stage: 'primary',
+      birth_date: null,
       age: 8,
       grade_or_title: '二年级',
       focus_topics: ['english', 'math', 'chinese'],
@@ -257,12 +291,13 @@ export function ProfileFamilyPage() {
 
   const openEditChild = (item: LinkedAccount) => {
     setChildModal({ open: true, editing: item.user, relationLabel: item.relation_label })
+    const ageState = resolveProfileAgeState(item.user.birth_date)
     childForm.setFieldsValue({
       username: item.user.username,
       display_name: item.user.display_name,
       relation_label: item.relation_label,
-      birth_date: item.user.birth_date,
-      age: item.user.age ?? undefined,
+      birth_date: toDayjsBirthDate(item.user.birth_date),
+      age: ageState.hasBirthDate ? ageState.computedAge : (item.user.age ?? undefined),
       learner_stage: item.user.learner_stage,
       grade_or_title: item.user.grade_or_title,
       learning_goal: item.user.learning_goal,
@@ -300,12 +335,32 @@ export function ProfileFamilyPage() {
                       {actAsPermission === 'self' ? '本人视角' : actAsPermission === 'guardian' ? '协同管理视角' : '陪伴只读视角'}
                     </Tag>
                   </div>
-                  <Form form={profileForm} layout="vertical" disabled={!canWrite} onFinish={(v) => saveProfile.mutate(v)}>
+                  <Form form={profileForm} layout="vertical" disabled={!canWrite} onFinish={(v) => saveProfile.mutate(normalizeBirthDateSubmit(v))}>
                     <Row gutter={16}>
                       <Col xs={24} sm={12}><Form.Item name="display_name" label="昵称 / 姓名" rules={[{ required: true }]}><Input placeholder="例如：小明 / 张工" /></Form.Item></Col>
                       <Col xs={24} sm={12}><Form.Item name="email" label="邮箱"><Input placeholder="可选" /></Form.Item></Col>
-                      <Col xs={24} sm={8}><Form.Item name="age" label="年龄"><InputNumber min={0} max={130} style={{ width: '100%' }} placeholder="例如 8 或 35" /></Form.Item></Col>
-                      <Col xs={24} sm={8}><Form.Item name="birth_date" label="出生日期 (YYYY-MM-DD)"><Input placeholder="例如 2018-05-12" /></Form.Item></Col>
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="birth_date" label="出生日期">
+                          <DatePicker
+                            format="YYYY-MM-DD"
+                            allowClear
+                            style={{ width: '100%' }}
+                            placeholder="选择或输入 YYYY-MM-DD"
+                            disabledDate={(d) => Boolean(d && d.isAfter(dayjs(), 'day'))}
+                          />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="age" label={profileAgeState.hasBirthDate ? '年龄（由生日自动计算）' : '年龄'}>
+                          <InputNumber
+                            min={0}
+                            max={130}
+                            style={{ width: '100%' }}
+                            disabled={!canWrite || profileAgeState.hasBirthDate}
+                            placeholder={profileAgeState.hasBirthDate ? '自动计算' : '例如 8 或 35'}
+                          />
+                        </Form.Item>
+                      </Col>
                       <Col xs={24} sm={8}><Form.Item name="learner_stage" label="身份 / 学习阶段"><Select options={stageOptions} /></Form.Item></Col>
                       <Col xs={24} sm={12}><Form.Item name="grade_or_title" label="年级 / 职业方向"><Input placeholder="例如：小学二年级 / 后端架构师" /></Form.Item></Col>
                       <Col xs={24} sm={12}><Form.Item name="focus_topics" label="关注的学習主题标签"><Select mode="tags" options={topicOptions} placeholder="选择或输入自定义学习主题" /></Form.Item></Col>
@@ -559,7 +614,7 @@ export function ProfileFamilyPage() {
       onOk={() => childForm.submit()}
       confirmLoading={saveChild.isPending}
     >
-      <Form form={childForm} layout="vertical" onFinish={(v) => saveChild.mutate(v)}>
+      <Form form={childForm} layout="vertical" onFinish={(v) => saveChild.mutate(normalizeBirthDateSubmit(v))}>
         <Row gutter={12}>
           <Col span={12}>
             <Form.Item name="username" label="子账号用户名" rules={[{ required: !childModal.editing, min: 3 }]}>
@@ -585,8 +640,28 @@ export function ProfileFamilyPage() {
           </Col>
         </Row>
         <Row gutter={12}>
-          <Col span={8}><Form.Item name="age" label="年龄"><InputNumber min={0} max={130} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={8}><Form.Item name="birth_date" label="出生日期"><Input placeholder="YYYY-MM-DD" /></Form.Item></Col>
+          <Col span={8}>
+            <Form.Item name="birth_date" label="出生日期">
+              <DatePicker
+                format="YYYY-MM-DD"
+                allowClear
+                style={{ width: '100%' }}
+                placeholder="YYYY-MM-DD"
+                disabledDate={(d) => Boolean(d && d.isAfter(dayjs(), 'day'))}
+              />
+            </Form.Item>
+          </Col>
+          <Col span={8}>
+            <Form.Item name="age" label={childAgeState.hasBirthDate ? '年龄（自动计算）' : '年龄'}>
+              <InputNumber
+                min={0}
+                max={130}
+                style={{ width: '100%' }}
+                disabled={childAgeState.hasBirthDate}
+                placeholder={childAgeState.hasBirthDate ? '自动计算' : '例如 8'}
+              />
+            </Form.Item>
+          </Col>
           <Col span={8}><Form.Item name="learner_stage" label="阶段"><Select options={stageOptions} /></Form.Item></Col>
         </Row>
         <Form.Item name="grade_or_title" label="当前年级"><Input placeholder="例如：小学二年级" /></Form.Item>
