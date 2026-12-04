@@ -179,11 +179,14 @@ func defaultStage(s string) string {
 }
 
 func effectiveAge(birthDate string, age *int) *int {
+	return effectiveAgeAt(birthDate, age, time.Now())
+}
+
+func effectiveAgeAt(birthDate string, age *int, now time.Time) *int {
 	if birthDate != "" {
 		if t, err := time.Parse(time.DateOnly, birthDate); err == nil {
-			now := time.Now()
 			years := now.Year() - t.Year()
-			if now.YearDay() < t.YearDay() {
+			if now.Month() < t.Month() || (now.Month() == t.Month() && now.Day() < t.Day()) {
 				years--
 			}
 			if years >= 0 && years <= 130 {
