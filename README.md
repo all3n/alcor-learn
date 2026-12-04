@@ -6,15 +6,19 @@
 
 ## 本地开发
 
-要求 Go 1.27、Node.js 24 和 pnpm 10。
+要求 Go 1.27、Node.js 24 和 pnpm 10。本机 Go 版本较低时，`go` 命令会按 `server/go.mod` 的 `toolchain` 行自动下载并切换工具链。
 
 ```bash
 pnpm -C web install
-make test
+make test        # 后端测试、前端类型检查与 9 组前端测试
+make lint        # go vet、gofmt 与 golangci-lint v2.15.0
+make vulncheck   # govulncheck，检查依赖与标准库的已知漏洞
 make dev-server
 # 另一个终端
 make dev-web
 ```
+
+`make lint` 与 `make vulncheck` 通过 `go run` 使用固定版本的工具，不需要单独安装；CI 执行同一组检查。
 
 开发地址为 `http://127.0.0.1:5173`。首次启动前设置管理员密码，例如：
 

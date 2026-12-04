@@ -118,7 +118,7 @@ Makefile 新增三个目标：
 - `lint`：`cd server && go vet ./...`，再用 `go.mod` 指定工具链自带的 `gofmt -l .` 确认无输出，最后执行 golangci-lint v2.15.0。
 - `vulncheck`：在 `server/` 下运行 govulncheck。
 
-golangci-lint 与 govulncheck 都通过 `go run` 使用固定版本，golangci-lint 钉在 v2.15.0，govulncheck 取最新版。这样不依赖本机安装，也不改动 `~/go/bin` 中已有的工具；需要时可用 `make lint GOLANGCI_LINT=golangci-lint` 换成本机二进制。本机现有的 golangci-lint v1.61.0 与 govulncheck v1.1.3 基于 Go 1.22 构建，升级后不能直接用于本项目。
+golangci-lint 与 govulncheck 都通过 `go run` 使用固定版本，golangci-lint 钉在 v2.15.0，govulncheck 取最新版。这样不依赖本机安装，也不改动 `~/go/bin` 中已有的工具；需要时可用 `make lint GOLANGCI_LINT=golangci-lint` 换成本机二进制。`go run pkg@version` 不沿用主模块的工具链，所以命令中用 `GOTOOLCHAIN=$(go env GOVERSION)` 显式指定，否则工具会被旧工具链编译而无法分析 Go 1.27 的代码。本机现有的 golangci-lint v1.61.0 与 govulncheck v1.1.3 基于 Go 1.22 构建，升级后不能直接用于本项目。
 
 ## 回滚
 
