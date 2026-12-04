@@ -1,0 +1,11 @@
+# golangci-lint v2 配置。
+# linter 使用默认集合（errcheck、govet、ineffassign、staticcheck、unused），gofmt 作为 formatter 启用。
+# std-error-handling 预设沿用 v1 的默认排除：延迟调用的 Close 与向标准输出打印的未检查返回值不算问题。
+version: "2"
+linters:
+  exclusions:
+    presets:
+      - std-error-handling
+formatters:
+  enable:
+    - gofmt

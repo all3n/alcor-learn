@@ -4,7 +4,11 @@ COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X github.com/all3n/alcor-learn/server/internal/buildinfo.Version=$(VERSION) -X github.com/all3n/alcor-learn/server/internal/buildinfo.Commit=$(COMMIT) -X github.com/all3n/alcor-learn/server/internal/buildinfo.BuildTime=$(BUILD_TIME)
 
-.PHONY: gen test build clean dev-server dev-web deploy vendor-datasets
+# `go run pkg@version` does not inherit the module toolchain, so GOTOOLCHAIN pins it explicitly.
+GOFMT := $$(go env GOROOT)/bin/gofmt
+GOLANGCI_LINT ?= GOTOOLCHAIN=$$(go env GOVERSION) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+
+.PHONY: gen test lint build clean dev-server dev-web deploy vendor-datasets
 
 gen:
 	pnpm -C web gen:api
@@ -21,6 +25,11 @@ test: gen
 	pnpm -C web test:vocab-books
 	pnpm -C web test:textbooks
 	pnpm -C web test:english-1000h
+
+lint:
+	cd server && go vet ./...
+	cd server && out=$$($(GOFMT) -l .); test -z "$$out" || { echo "gofmt required: $$out"; exit 1; }
+	cd server && $(GOLANGCI_LINT) run ./...
 
 build: clean
 	pnpm -C web install --frozen-lockfile

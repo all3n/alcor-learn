@@ -46,23 +46,23 @@ func (provider *Youdao) Voices(_ context.Context, code string) ([]Voice, error) 
 func (provider *Youdao) Synthesize(ctx context.Context, input Input) (Audio, error) {
 	saltBytes := make([]byte, 16)
 	if _, err := rand.Read(saltBytes); err != nil {
-		return Audio{}, unavailable
+		return Audio{}, errUnavailable
 	}
 	salt := hex.EncodeToString(saltBytes)
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	form := url.Values{"q": {input.Text}, "appKey": {provider.Config.AppKey}, "salt": {salt}, "curtime": {timestamp}, "signType": {"v3"}, "sign": {youdaoSign(provider.Config.AppKey, provider.Config.AppSecret, input.Text, salt, timestamp)}, "voiceName": {input.Voice}, "format": {"mp3"}, "speed": {strconv.FormatFloat(input.Rate, 'f', -1, 64)}}
 	request, err := http.NewRequestWithContext(ctx, "POST", "https://openapi.youdao.com/ttsapi", strings.NewReader(form.Encode()))
 	if err != nil {
-		return Audio{}, unavailable
+		return Audio{}, errUnavailable
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	response, err := provider.Client.Do(request)
 	if err != nil {
-		return Audio{}, unavailable
+		return Audio{}, errUnavailable
 	}
 	if !isMP3(response.Header.Get("Content-Type")) {
 		response.Body.Close()
-		return Audio{}, unavailable
+		return Audio{}, errUnavailable
 	}
 	data, err := readResponse(response, maxAudio)
 	if err != nil {

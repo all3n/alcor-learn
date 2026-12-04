@@ -146,7 +146,7 @@ func ValidImages(images []PointImage) bool {
 
 // ToRelationDTO maps a Relation.
 func ToRelationDTO(r Relation) RelationDTO {
-	return RelationDTO{ID: r.ID, SourceID: r.SourceID, TargetID: r.TargetID, Type: r.Type, CreatedAt: r.CreatedAt}
+	return RelationDTO(r)
 }
 
 // SplitTags parses the stored tag string.

@@ -6,7 +6,7 @@
 - [x] Checkpoint 2：Go 工具链升级与 vet 修复
 - [x] Checkpoint 3：依赖升级
 - [x] Checkpoint 3b：Docker 镜像内固定 pnpm 版本（实施中新增）
-- [ ] Checkpoint 4：lint 配置与存量清理
+- [x] Checkpoint 4：lint 配置与存量清理
 - [ ] Checkpoint 5：CI 门禁补齐
 - [ ] Checkpoint 6：验证归档
 
@@ -35,12 +35,25 @@
 - 发现并记录：`go run pkg@version` 不会沿用主模块的工具链。直接运行 govulncheck 会被编译成 go1.26 版本，无法分析 go1.27 的包，报 `package requires newer Go version go1.27`。加上 `GOTOOLCHAIN=$(go env GOVERSION)` 后正常，`Makefile` 的 `vulncheck` 目标需要带这个设置。
 - `docker build` 在 web 阶段失败，原因是镜像内 pnpm 未固定版本，与本检查点的改动无关，修复见 Checkpoint 3b。
 
-### Checkpoint 3b
+### Checkpoint 3b (`92e008a`)
 
 - `Dockerfile`：`corepack enable` 之后增加 `corepack install -g pnpm@10.10.0`，与 CI 的 `pnpm/action-setup`、README 声明的 pnpm 10 保持一致。
 - 修复前 `docker build .` 在 web 阶段失败：corepack 取到最新的 pnpm 12.26.0，`pnpm install --frozen-lockfile` 报 `ERR_PNPM_IGNORED_BUILDS`。
 - 修复后 `docker build .` 通过（105s），`docker run --rm alcor-learn:0019-verify version` 输出 `go1.27.4`。
 - 环境说明：本机 Docker 配置的镜像源对 Docker Hub 返回 403，三个基础镜像分别从 `public.ecr.aws/docker/library` 与 `gcr.io` 拉取后打上官方标签使用。构建上下文因没有 `.dockerignore` 含 `data/` 与 `web/node_modules`，BuildKit 只传输了被 `COPY` 引用的部分。
+
+### Checkpoint 4
+
+- 新增 `.golangci.yml`：golangci-lint v2，默认 linter 加 gofmt，启用 `std-error-handling` 预设。
+- `Makefile`：新增 `lint` 目标，以及 `GOFMT`、`GOLANGCI_LINT` 变量。golangci-lint 通过 `go run` 固定为 v2.15.0，并用 `GOTOOLCHAIN` 显式指定模块工具链；gofmt 取自同一工具链。
+- `go fmt ./...` 格式化 7 个文件，共 56 行，均为对齐调整。
+- 清理 18 个非格式问题，位置见 `design.md`「lint 配置与基线」：
+  - errcheck 2 处：`app/app.go` 关闭时记录后台任务的错误；`plugins/runtime.go` 的 `dealloc.Call` 改为延迟函数并在失败时记录警告。
+  - staticcheck 14 处：6 处 `WriteString(fmt.Sprintf(...))` 改为 `fmt.Fprintf`；4 处逐字段赋值改为类型转换；2 处选择器去掉内嵌字段 `Dialector`；`plugins/registry.go` 的条件提取为命名变量 `insecureScheme`；`speech` 包的错误变量改名为 `errUnavailable`，共 4 个文件 16 处。
+  - ineffassign 1 处：删除 `textbook/catalog.go` 的无效赋值。
+  - unused 1 处：删除 `content/http.go` 的 `portOrDefault` 及不再使用的 `strconv` 导入。
+- 偏差：QF1001 第一次按字面改写后仍被报告，改为先命名再判断的写法后通过。
+- 验证通过：`make lint`（`go vet`、`gofmt -l` 无输出、golangci-lint 报告 `0 issues.`）；`go test ./...`（17 个包）。
 
 ## 实施前预演
 

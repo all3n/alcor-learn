@@ -147,7 +147,8 @@ func (r HTTPRegistry) FetchPackage(ctx context.Context, pluginID, version string
 
 func (r HTTPRegistry) baseURL() (*url.URL, error) {
 	base, err := url.Parse(r.BaseURL)
-	if err != nil || base.Host == "" || (base.Scheme != "https" && !(r.AllowHTTP && base.Scheme == "http")) {
+	insecureScheme := base.Scheme != "https" && (!r.AllowHTTP || base.Scheme != "http")
+	if err != nil || base.Host == "" || insecureScheme {
 		return nil, fmt.Errorf("registry URL must use HTTPS")
 	}
 	base.RawQuery, base.Fragment = "", ""

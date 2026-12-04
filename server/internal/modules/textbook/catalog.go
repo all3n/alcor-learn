@@ -262,7 +262,6 @@ func catalogBookFromLogical(logical string, partPaths []string, sizeBytes int64)
 		subject = strings.TrimSpace(segs[1])
 		dirStart = 2
 	} else if len(segs) == 2 && segs[0] != stageHomeworkOrigin {
-		edition = ""
 		dirStart = 1
 	}
 

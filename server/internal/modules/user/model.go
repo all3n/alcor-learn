@@ -16,12 +16,12 @@ const (
 
 // Learner stages.
 const (
-	StagePreschool = "preschool"
-	StagePrimary   = "primary"
-	StageMiddle    = "middle"
-	StageHigh      = "high"
+	StagePreschool  = "preschool"
+	StagePrimary    = "primary"
+	StageMiddle     = "middle"
+	StageHigh       = "high"
 	StageUniversity = "university"
-	StageAdult     = "adult"
+	StageAdult      = "adult"
 )
 
 // Family permissions.

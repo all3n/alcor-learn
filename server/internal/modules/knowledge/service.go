@@ -575,7 +575,7 @@ func (s *service) DeletePoint(ctx context.Context, id uint64) error {
 // ---- relations ----
 
 func (s *service) ListRelations(ctx context.Context, q RelationQuery) ([]Relation, error) {
-	return s.repo.ListRelations(ctx, RelationFilter{PointID: q.PointID, Type: q.Type})
+	return s.repo.ListRelations(ctx, RelationFilter(q))
 }
 
 func (s *service) CreateRelation(ctx context.Context, in RelationInput) (*Relation, error) {

@@ -76,7 +76,7 @@ func dropColumnSafe(tx *gorm.DB, model any, table, field, col string) error {
 	if !m.HasColumn(model, field) {
 		return nil
 	}
-	if tx.Dialector.Name() == "sqlite" {
+	if tx.Name() == "sqlite" {
 		for _, idx := range []string{"idx_" + table + "_" + col, "uni_" + table + "_" + col} {
 			if m.HasIndex(table, idx) {
 				_ = m.DropIndex(table, idx)

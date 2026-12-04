@@ -19,7 +19,7 @@ type Google struct {
 func (provider *Google) request(ctx context.Context, method, path string, data []byte) (*http.Response, error) {
 	request, err := http.NewRequestWithContext(ctx, method, "https://texttospeech.googleapis.com/v1/"+path, bytes.NewReader(data))
 	if err != nil {
-		return nil, unavailable
+		return nil, errUnavailable
 	}
 	request.Header.Set("Content-Type", "application/json")
 	if provider.Config.APIKey != "" {
@@ -30,7 +30,7 @@ func (provider *Google) request(ctx context.Context, method, path string, data [
 	}
 	response, err := provider.Client.Do(request)
 	if err != nil {
-		return nil, unavailable
+		return nil, errUnavailable
 	}
 	return response, nil
 }
@@ -51,7 +51,7 @@ func (provider *Google) Voices(ctx context.Context, code string) ([]Voice, error
 		} `json:"voices"`
 	}
 	if json.Unmarshal(data, &result) != nil {
-		return nil, unavailable
+		return nil, errUnavailable
 	}
 	voices := []Voice{}
 	for _, entry := range result.Voices {
@@ -81,11 +81,11 @@ func (provider *Google) Synthesize(ctx context.Context, input Input) (Audio, err
 		Content string `json:"audioContent"`
 	}
 	if json.Unmarshal(data, &result) != nil {
-		return Audio{}, unavailable
+		return Audio{}, errUnavailable
 	}
 	audio, err := base64.StdEncoding.DecodeString(result.Content)
 	if err != nil || len(audio) == 0 || len(audio) > maxAudio {
-		return Audio{}, unavailable
+		return Audio{}, errUnavailable
 	}
 	return Audio{audio, "audio/mpeg"}, nil
 }

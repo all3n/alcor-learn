@@ -103,7 +103,7 @@ func TestVocabularyBooksDatasetsTagsAndFamilyPermissionsHTTP(t *testing.T) {
 	fetcher := fixtureDatasetFetcher{
 		files: map[string][]byte{
 			"https://raw.githubusercontent.com/lilinji/English/main/9.%E6%89%87%E8%B4%9D%E8%8B%B1%E8%AF%AD%EF%BC%88IT%EF%BC%89/%E5%9B%9B%E7%BA%A7%E7%9C%9F%E9%A2%98%E6%A0%B8%E5%BF%83%E8%AF%8D%E6%B1%87%E4%B9%A6.txt": []byte("cart n.手推车\nmitigate v.缓和，减轻\n"),
-			"https://raw.githubusercontent.com/Badestrand/russian-dictionary/master/nouns.csv": ruTSV,
+			"https://raw.githubusercontent.com/Badestrand/russian-dictionary/master/nouns.csv":                                                                                                                        ruTSV,
 		},
 	}
 

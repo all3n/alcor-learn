@@ -3,6 +3,7 @@ package plugins
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 
 	"github.com/tetratelabs/wazero"
@@ -113,7 +114,11 @@ func (p *LoadedPlugin) Invoke(ctx context.Context, exportedName string, input []
 	if len(input) > 0 && !instance.Memory().Write(inputPtr, input) {
 		return nil, fmt.Errorf("write plugin input outside memory")
 	}
-	defer dealloc.Call(context.Background(), uint64(inputPtr), uint64(len(input)))
+	defer func() {
+		if _, err := dealloc.Call(context.Background(), uint64(inputPtr), uint64(len(input))); err != nil {
+			slog.Warn("plugin input deallocation failed", "entrypoint", exportedName, "error", err)
+		}
+	}()
 	result, err := entrypoint.Call(callCtx, uint64(inputPtr), uint64(len(input)))
 	if err != nil {
 		return nil, fmt.Errorf("call plugin entrypoint: %w", err)
