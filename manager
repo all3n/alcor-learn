@@ -1,0 +1,440 @@
+#!/usr/bin/env bash
+# Alcor Learn 开发与本地实例管理脚本。运行 `./manager help` 查看全部命令。
+# 只使用 bash 3.2 已有的语法，保证 macOS 自带的 bash 可以运行。
+# shellcheck shell=bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
+
+VERSION="${VERSION:-dev}"
+GOLANGCI_LINT_VERSION="v2.15.0"
+WEB_TEST_SUITES="dashboard profile-age ai-report knowledge study-plan pronunciation vocab-books textbooks english-1000h"
+LOCAL_ENV="${LOCAL_ENV:-data/local-instance.env}"
+LOCAL_HOST="${LOCAL_HOST:-127.0.0.1}"
+LOCAL_PORT="${LOCAL_PORT:-18137}"
+LOCAL_LOG="${LOCAL_LOG:-/tmp/alcor-serve-${LOCAL_PORT}.log}"
+
+info() { echo "==> $*"; }
+die() { echo "manager: $*" >&2; exit 1; }
+usage_error() {
+  echo "manager: $*" >&2
+  echo >&2
+  usage >&2
+  exit 2
+}
+expect_no_args() {
+  [ "$#" -le 1 ] || usage_error "$1 不接受参数"
+}
+
+usage() {
+  cat <<EOF
+用法: ./manager <命令> [参数]
+
+开发
+  gen                由 api/openapi.yaml 生成前端类型 web/src/api/schema.d.ts
+  dev-server         启动后端开发服务（go run，监听 :8080）
+  dev-web            启动前端开发服务（Vite，/api 代理到 127.0.0.1:8080）
+  vendor-datasets    同步 data/vendor 下的外部数据集
+
+检查
+  test               gen、后端测试、前端类型检查与 9 组前端测试
+  test-web           前端类型检查与 9 组前端测试
+  lint               go vet、gofmt 检查与 golangci-lint
+  vulncheck          govulncheck，检查依赖与标准库的已知漏洞
+  check              本地执行 CI 同款检查：gen、契约漂移、test、lint、vulncheck
+
+构建与部署
+  build [VERSION]    清理并构建嵌入前端的单一二进制到 bin/alcor，默认版本 dev
+  clean              删除 bin/、web/dist/ 与嵌入目录中的构建产物
+  deploy             通过 Docker Compose 构建并部署
+
+本地实例（${LOCAL_HOST}:${LOCAL_PORT}）
+  local start        后台启动本地实例
+  local stop         停止本地实例
+  local restart      重新构建并重启本地实例，使本地改动生效
+  local status       查看运行状态与版本
+  local logs         跟踪本地实例日志
+
+其他
+  help [命令]        显示全部命令或某个命令的详细说明
+EOF
+}
+
+help_detail() {
+  case "$1" in
+    gen)
+      echo "用法: ./manager gen"
+      echo
+      echo "执行 pnpm -C web gen:api，由 api/openapi.yaml 生成 web/src/api/schema.d.ts。"
+      ;;
+    test|test-web)
+      echo "用法: ./manager $1"
+      echo
+      if [ "$1" = "test" ]; then
+        echo "依次执行 gen、server 下的 go test ./...、前端类型检查与 9 组前端测试。"
+      else
+        echo "执行前端类型检查与 9 组前端测试，CI 使用同一个命令。"
+      fi
+      echo "前端测试分组：$WEB_TEST_SUITES"
+      ;;
+    lint)
+      cat <<EOF
+用法: ./manager lint
+
+依次执行 go vet、gofmt 检查（使用 server/go.mod 指定工具链自带的 gofmt）和 golangci-lint ${GOLANGCI_LINT_VERSION}。
+golangci-lint 通过 go run 使用固定版本，不需要单独安装。设置环境变量 GOLANGCI_LINT 可换成本机命令：
+
+  GOLANGCI_LINT=golangci-lint ./manager lint
+EOF
+      ;;
+    vulncheck)
+      cat <<EOF
+用法: ./manager vulncheck
+
+在 server 下运行 govulncheck，检查依赖与标准库的已知漏洞，出现可达漏洞时失败。
+govulncheck 通过 go run 使用最新版本，不需要单独安装。设置环境变量 GOVULNCHECK 可换成本机命令。
+EOF
+      ;;
+    check)
+      echo "用法: ./manager check"
+      echo
+      echo "按 CI 的检查顺序在本地执行：gen、契约漂移检查、test-web、lint、go test、vulncheck。"
+      echo "不包含前端构建与二进制打包。"
+      ;;
+    build)
+      cat <<EOF
+用法: ./manager build [VERSION]
+
+清理后安装依赖、构建前端，并把前端产物嵌入 bin/alcor。
+VERSION 默认取环境变量 VERSION，否则为 dev；COMMIT 默认取 git 短哈希，
+BUILD_TIME 默认取当前 UTC 时间，三者都可以用同名环境变量覆盖。
+EOF
+      ;;
+    clean)
+      echo "用法: ./manager clean"
+      echo
+      echo "删除 bin/、web/dist/ 与嵌入目录 server/internal/webui/dist 中的构建产物。"
+      ;;
+    deploy)
+      echo "用法: ./manager deploy"
+      echo
+      echo "转调 scripts/deploy.sh，通过 Docker Compose 构建并部署，需要先按 .env.example 创建 .env。"
+      ;;
+    dev-server)
+      echo "用法: ./manager dev-server"
+      echo
+      echo "在 server 下执行 go run ./cmd/alcor serve。"
+      ;;
+    dev-web)
+      echo "用法: ./manager dev-web"
+      echo
+      echo "执行 pnpm -C web dev，/api 代理到 127.0.0.1:8080。"
+      ;;
+    vendor-datasets)
+      echo "用法: ./manager vendor-datasets"
+      echo
+      echo "转调 scripts/sync-vendor-datasets.sh，同步 data/vendor 下的外部数据集。"
+      ;;
+    local)
+      cat <<EOF
+用法: ./manager local <start|stop|restart|status|logs>
+
+  start     后台启动本地实例，等待 /healthz 返回 200
+  stop      确认监听进程是 alcor 后发送 SIGTERM，最多等待 15 秒
+  restart   先构建再重启；加 --no-build 只重启，例如修改配置之后
+  status    显示配置文件、日志文件、进程与版本
+  logs      跟踪日志，Ctrl-C 退出
+
+本地实例读取 ${LOCAL_ENV}（不入库），监听 ${LOCAL_HOST}:${LOCAL_PORT}，日志写入 ${LOCAL_LOG}。
+这些默认值可以用环境变量 LOCAL_ENV、LOCAL_HOST、LOCAL_PORT、LOCAL_LOG 覆盖。
+EOF
+      ;;
+    *)
+      usage_error "没有名为 '$1' 的命令"
+      ;;
+  esac
+}
+
+# ---- 开发 ----
+
+cmd_gen() {
+  pnpm -C web gen:api
+}
+
+cmd_dev_server() {
+  (cd server && exec go run ./cmd/alcor serve)
+}
+
+cmd_dev_web() {
+  pnpm -C web dev
+}
+
+cmd_vendor_datasets() {
+  exec ./scripts/sync-vendor-datasets.sh
+}
+
+# ---- 检查 ----
+
+cmd_test() {
+  cmd_gen
+  (cd server && go test ./...)
+  cmd_test_web
+}
+
+cmd_test_web() {
+  pnpm -C web typecheck
+  local suite
+  for suite in $WEB_TEST_SUITES; do
+    pnpm -C web "test:$suite"
+  done
+}
+
+# `go run pkg@version` does not inherit the module toolchain, so GOTOOLCHAIN pins it explicitly.
+cmd_lint() {
+  (cd server && go vet ./...)
+  local unformatted
+  unformatted="$(cd server && "$(go env GOROOT)/bin/gofmt" -l .)"
+  if [ -n "$unformatted" ]; then
+    echo "以下文件需要 gofmt:" >&2
+    echo "$unformatted" >&2
+    return 1
+  fi
+  if [ -n "${GOLANGCI_LINT:-}" ]; then
+    # shellcheck disable=SC2086
+    (cd server && $GOLANGCI_LINT run ./...)
+  else
+    (cd server && GOTOOLCHAIN="$(go env GOVERSION)" go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" run ./...)
+  fi
+}
+
+cmd_vulncheck() {
+  if [ -n "${GOVULNCHECK:-}" ]; then
+    # shellcheck disable=SC2086
+    (cd server && $GOVULNCHECK ./...)
+  else
+    (cd server && GOTOOLCHAIN="$(go env GOVERSION)" go run golang.org/x/vuln/cmd/govulncheck@latest ./...)
+  fi
+}
+
+cmd_check() {
+  cmd_gen
+  if ! git diff --quiet -- web/src/api/schema.d.ts; then
+    echo "web/src/api/schema.d.ts 与 api/openapi.yaml 不一致，请提交重新生成的类型文件:" >&2
+    git --no-pager diff --stat -- web/src/api/schema.d.ts >&2
+    return 1
+  fi
+  cmd_test_web
+  cmd_lint
+  (cd server && go test ./...)
+  cmd_vulncheck
+}
+
+# ---- 构建与部署 ----
+
+cmd_clean() {
+  rm -rf bin web/dist server/internal/webui/dist
+  mkdir -p server/internal/webui/dist
+  touch server/internal/webui/dist/.keep
+}
+
+cmd_build() {
+  local version="${1:-$VERSION}"
+  local commit="${COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo none)}"
+  local build_time="${BUILD_TIME:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+  local ldflags="-s -w -X github.com/all3n/alcor-learn/server/internal/buildinfo.Version=${version}"
+  ldflags+=" -X github.com/all3n/alcor-learn/server/internal/buildinfo.Commit=${commit}"
+  ldflags+=" -X github.com/all3n/alcor-learn/server/internal/buildinfo.BuildTime=${build_time}"
+  cmd_clean
+  pnpm -C web install --frozen-lockfile
+  pnpm -C web build
+  mkdir -p server/internal/webui/dist bin
+  cp -R web/dist/. server/internal/webui/dist/
+  (cd server && CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags" -o ../bin/alcor ./cmd/alcor)
+  ./bin/alcor version
+}
+
+cmd_deploy() {
+  exec ./scripts/deploy.sh
+}
+
+# ---- 本地实例 ----
+
+local_env_path() {
+  case "$LOCAL_ENV" in
+    /*) echo "$LOCAL_ENV" ;;
+    *) echo "$ROOT/$LOCAL_ENV" ;;
+  esac
+}
+
+# 按监听端口查找进程，不依赖 pid 文件。
+local_pid() {
+  lsof -nP -iTCP:"$LOCAL_PORT" -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true
+}
+
+# 确认监听进程是 alcor，避免误停占用同一端口的其他程序。
+local_is_alcor() {
+  case "$(ps -o comm= -p "$1" 2>/dev/null)" in
+    */alcor|alcor) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+local_http_code() {
+  curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://${LOCAL_HOST}:${LOCAL_PORT}/healthz" 2>/dev/null || echo 000
+}
+
+local_version() {
+  curl -s --max-time 2 "http://${LOCAL_HOST}:${LOCAL_PORT}/api/v1/version" 2>/dev/null || echo "(无法获取版本)"
+}
+
+local_wait_healthy() {
+  local i code
+  for ((i = 0; i < 30; i++)); do
+    code="$(local_http_code)"
+    if [ "$code" = "200" ]; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+local_start() {
+  [ -f "$(local_env_path)" ] || die "缺少本地实例配置 ${LOCAL_ENV}，它应包含 ALCOR_* 变量，权限 0600，不入库"
+  [ -x bin/alcor ] || die "缺少 bin/alcor，请先执行 ./manager build"
+  local pid
+  pid="$(local_pid)"
+  [ -z "$pid" ] || die "端口 ${LOCAL_PORT} 已被进程 ${pid} 占用"
+  mkdir -p "$(dirname "$LOCAL_LOG")"
+  # 在子 shell 中后台启动，由 launchd 接管；进程只带必要的环境变量。
+  (
+    # "$1" 由内层 sh 展开，不是本脚本的变量。
+    # shellcheck disable=SC2016
+    env -i HOME="${HOME:-}" USER="${USER:-}" LOGNAME="${LOGNAME:-}" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" TERM=dumb \
+      /bin/sh -c 'set -a; . "$1"; set +a; exec ./bin/alcor serve' sh "$(local_env_path)" >> "$LOCAL_LOG" 2>&1 < /dev/null &
+  )
+  local_wait_healthy || die "本地实例没有在 15 秒内就绪，请查看日志: $LOCAL_LOG"
+  pid="$(local_pid)"
+  info "本地实例已启动: pid ${pid:-?}，${LOCAL_HOST}:${LOCAL_PORT}"
+  echo "版本: $(local_version)"
+}
+
+local_stop() {
+  local pid i
+  pid="$(local_pid)"
+  if [ -z "$pid" ]; then
+    info "本地实例未在运行"
+    return 0
+  fi
+  local_is_alcor "$pid" || die "端口 ${LOCAL_PORT} 上的进程 ${pid} 不是 alcor，未停止，请先确认该进程"
+  info "停止本地实例: pid $pid"
+  kill -TERM "$pid"
+  for ((i = 0; i < 30; i++)); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  die "进程 ${pid} 在 15 秒内没有退出"
+}
+
+# 先构建再停止旧进程：构建失败或配置缺失时，运行中的实例不受影响。
+local_restart() {
+  local build=1
+  case "${1:-}" in
+    "") ;;
+    --no-build) build=0 ;;
+    *) usage_error "用法: ./manager local restart [--no-build]" ;;
+  esac
+  [ "$#" -le 1 ] || usage_error "用法: ./manager local restart [--no-build]"
+  [ -f "$(local_env_path)" ] || die "缺少本地实例配置 ${LOCAL_ENV}"
+  if [ "$build" -eq 1 ]; then
+    cmd_build
+  else
+    [ -x bin/alcor ] || die "缺少 bin/alcor，请先执行 ./manager build"
+  fi
+  local_stop
+  local_start
+}
+
+local_status() {
+  local pid
+  echo "配置文件: ${LOCAL_ENV}$([ -f "$(local_env_path)" ] || echo '（不存在）')"
+  echo "日志文件: ${LOCAL_LOG}"
+  pid="$(local_pid)"
+  if [ -z "$pid" ]; then
+    echo "状态: 未运行（${LOCAL_HOST}:${LOCAL_PORT} 没有监听）"
+    return 0
+  fi
+  if ! local_is_alcor "$pid"; then
+    echo "状态: 端口被非 alcor 进程 ${pid} 占用"
+    return 0
+  fi
+  echo "状态: 运行中，pid ${pid}，启动于 $(ps -o lstart= -p "$pid" 2>/dev/null | sed -e 's/^ *//' -e 's/ *$//')"
+  echo "版本: $(local_version)"
+}
+
+local_logs() {
+  touch "$LOCAL_LOG"
+  exec tail -n 100 -f "$LOCAL_LOG"
+}
+
+cmd_local() {
+  local action="${1:-}"
+  if [ -z "$action" ]; then
+    help_detail local >&2
+    exit 2
+  fi
+  shift
+  case "$action" in
+    start|stop|status|logs)
+      expect_no_args "local $action" "$@"
+      "local_${action}"
+      ;;
+    restart)
+      local_restart "$@"
+      ;;
+    *)
+      usage_error "local 没有名为 '$action' 的子命令"
+      ;;
+  esac
+}
+
+# ---- 入口 ----
+
+main() {
+  if [ "$#" -eq 0 ]; then
+    usage
+    return 0
+  fi
+  local cmd="$1"
+  shift
+  case "$cmd" in
+    help|-h|--help)
+      if [ "$#" -eq 0 ]; then
+        usage
+      elif [ "$#" -eq 1 ]; then
+        help_detail "$1"
+      else
+        usage_error "help 只接受一个命令名"
+      fi
+      ;;
+    gen|test|test-web|lint|vulncheck|check|clean|dev-server|dev-web|deploy|vendor-datasets)
+      expect_no_args "$cmd" "$@"
+      "cmd_${cmd//-/_}"
+      ;;
+    build)
+      [ "$#" -le 1 ] || usage_error "build 只接受一个可选的 VERSION 参数"
+      cmd_build "$@"
+      ;;
+    local)
+      cmd_local "$@"
+      ;;
+    *)
+      usage_error "未知命令 '$cmd'"
+      ;;
+  esac
+}
+
+main "$@"

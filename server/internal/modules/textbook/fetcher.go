@@ -97,12 +97,12 @@ func (f *SafeTextbookFetcher) FetchTree(ctx context.Context) ([]byte, error) {
 
 	resp, err := f.treeClient.Do(req)
 	if err != nil {
-		return nil, errs.ErrBadRequest.WithMessage("同步 ChinaTextbook 目录索引失败，请检查网络连接或执行 make vendor-datasets")
+		return nil, errs.ErrBadRequest.WithMessage("同步 ChinaTextbook 目录索引失败，请检查网络连接或执行 ./manager vendor-datasets")
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, errs.ErrBadRequest.WithMessage("GitHub 目录接口返回状态 %d，请稍后重试或执行 make vendor-datasets", resp.StatusCode)
+		return nil, errs.ErrBadRequest.WithMessage("GitHub 目录接口返回状态 %d，请稍后重试或执行 ./manager vendor-datasets", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxTreeJSONBytes+1))
 	if err != nil {

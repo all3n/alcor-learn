@@ -647,7 +647,7 @@ func (c *Config) Validate() error {
 
 // ResolveVendorDir returns the effective local vendor directory path.
 // When using the default relative "data/vendor" and running inside a subdirectory
-// such as server/ (e.g. `make dev-server`), it falls back to "../data/vendor" if present.
+// such as server/ (e.g. `./manager dev-server`), it falls back to "../data/vendor" if present.
 func ResolveVendorDir(configured string) string {
 	dir := strings.TrimSpace(configured)
 	if dir == "" {

@@ -19,9 +19,9 @@
 | 构建与部署 | `clean` | 删除 `bin/`、`web/dist/` 与嵌入目录中的产物 | 同名目标 |
 | 构建与部署 | `deploy` | 转调 `scripts/deploy.sh` | 同名目标 |
 | 本地实例 | `local start` | 后台启动本地实例并等待健康检查通过 | 新增 |
-| 本地实例 | `local stop` | 向监听端口的进程发送 `SIGTERM`，最多等待 15 秒 | 新增 |
+| 本地实例 | `local stop` | 确认监听进程是 `alcor` 后发送 `SIGTERM`，最多等待 15 秒；端口被其他程序占用时拒绝停止 | 新增 |
 | 本地实例 | `local restart [--no-build]` | 先构建，再停止旧进程并启动新进程 | 新增 |
-| 本地实例 | `local status` | 显示配置文件、日志文件、进程与版本信息 | 新增 |
+| 本地实例 | `local status` | 显示配置文件、日志文件、进程与版本信息；端口被其他程序占用时如实报告 | 新增 |
 | 本地实例 | `local logs` | 跟踪日志文件 | 新增 |
 | 其他 | `help [命令]` | 显示全部命令或单个命令的详细说明 | 新增 |
 
@@ -42,6 +42,7 @@
 - 配置来自 `LOCAL_ENV`，格式为 `KEY='value'`，启动时由 `/bin/sh` 加载后 `exec ./bin/alcor serve`。
 - 新进程通过 `env -i` 只带 `HOME`、`USER`、`LOGNAME`、`PATH`、`TMPDIR`、`LANG`、`TERM`，不继承启动 shell 的其它环境变量；工作目录是仓库根，标准输出与错误追加到 `LOCAL_LOG`，标准输入为 `/dev/null`。进程在子 shell 中后台启动，由 launchd 接管，不随调用它的 shell 退出。
 - 进程查找按监听端口进行：`lsof -nP -iTCP:$LOCAL_PORT -sTCP:LISTEN -t`，不依赖 pid 文件。
+- 停止前用 `ps -o comm=` 确认该进程是 `alcor`。端口被其他程序占用时，`local stop` 与 `local restart` 报错退出，不发送信号；`local start` 直接拒绝启动。
 - `local restart` 的顺序是：检查配置文件存在，构建，停止旧进程，启动新进程。构建失败或配置缺失时旧进程保持运行。
 - `local start` 在端口已被占用、`bin/alcor` 不存在或配置文件缺失时直接报错退出。
 

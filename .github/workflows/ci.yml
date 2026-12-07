@@ -28,7 +28,7 @@ jobs:
       - run: pnpm -C web install --frozen-lockfile
       - run: pnpm -C web gen:api
       - run: git diff --exit-code -- web/src/api/schema.d.ts
-      - run: make test-web
+      - run: ./manager test-web
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0

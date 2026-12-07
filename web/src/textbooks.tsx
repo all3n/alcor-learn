@@ -670,7 +670,7 @@ function TextbooksWorkspace() {
                         <Space direction="vertical" size={6}>
                           <span>尚未拉取 ChinaTextbook 轻量目录索引（仅约 150 KB，不下载任何 PDF）</span>
                           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                            您也可以在本地终端运行 <code>make vendor-datasets</code> 同步零体积 Git 元数据索引
+                            您也可以在本地终端运行 <code>./manager vendor-datasets</code> 同步零体积 Git 元数据索引
                           </Typography.Text>
                         </Space>
                       }
