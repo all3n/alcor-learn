@@ -48,8 +48,19 @@
 | 2 | `actionlint .github/workflows/ci.yml` | 无输出，通过 |
 | 2 | 残留引用检查：全仓搜索 `make <目标>` 与 `Makefile` | 除 `specs/tasks/` 历史目录外，只剩 README 与 `AGENTS.md` 中“仓库不提供 Makefile”的说明 |
 | 2 | 验证期间旧实例不受影响 | 全程 `/healthz` 返回 200，PID 90587 持续运行 |
-| 3 | `./manager local status`、`./manager local restart` | 待执行 |
+| 3 | `./manager local status`（重启前） | 退出码 0；PID 90587，`commit 1eec264` |
+| 3 | `./manager local restart` | 通过，13s；停止 PID 90587，启动 PID 18575，输出 `commit d7b8fdd` |
+| 3 | 重启后 `/healthz`、`/api/v1/version`、`./manager local status` | `/healthz` 返回 200；版本 `d7b8fdd`（go1.27.4，built 2026-12-07T04:37:33Z）；新进程父进程为 1，命令 `./bin/alcor serve`，监听 `127.0.0.1:18137` |
+| 3 | 新进程环境变量 | 只有 5 个 `ALCOR_*` 与 `HOME`、`LANG`、`LOGNAME`、`PATH`、`PWD`、`SHLVL`、`TERM`、`TMPDIR`、`USER`；仅核对名称 |
+| 3 | 冒烟：`/`、`/textbooks`、`/api/v1/no-such-endpoint`、静态资源、日志 | 页面均返回 200；接口返回 404 JSON；`/assets/language-QO3iqEyH.js` 经 HTTP 取回并命中新提示文案；嵌入资源中旧文案 0 处；旧进程记录 `shutting down` 后退出，重启前后日志没有错误或告警 |
+| 3 | `git status --short`（重启构建之后） | 干净，构建没有改动被跟踪文件 |
 
 ## 残余风险与说明
 
-待 Checkpoint 3 完成后填写。
+- 工作流在推送到 GitHub 之前无法真实执行。`./manager test-web` 依赖 Git 检出保留可执行位（模式 `100755`），实际运行结果要等首次推送后确认。
+- `deploy`、`vendor-datasets`、`dev-server`、`dev-web` 只做了语法检查和与原 Makefile 的逐项对照，没有实际运行：它们会触发部署、拉取外部仓库或占用前台终端。
+- `local` 子命令组依赖 macOS 的 `lsof`、`ps` 输出，只在 macOS 上验证；`ps` 的 `comm` 与 `lstart` 在 Linux 上格式不同，没有适配。
+- `local` 按监听端口查找进程，只管理监听 `LOCAL_PORT` 的那一个实例；同一台机器上的其他 alcor 实例不受影响。
+- govulncheck 报告 1 个被导入但代码未调用的漏洞 GO-2026-4503（`filippo.io/edwards25519` v1.1.0，v1.1.1 已修复），0019 已记录，不计入可达漏洞，不在本任务范围。
+- `./manager test` 与 `./manager check` 保持原行为，仍先执行会改动被跟踪文件的 `gen`；该项已在 `specs/README.md` 的待排期改进表中。
+- 脚本在本机 Homebrew bash 5.2.26 与系统 bash 3.2.57 上验证，没有测试其他 bash 版本。
