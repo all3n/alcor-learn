@@ -64,4 +64,4 @@
 - govulncheck 另报告 1 个被导入但代码未调用的漏洞，不计入可达漏洞。
 - 本机 Docker 配置的镜像源对 Docker Hub 返回 403。验证用的基础镜像从 `public.ecr.aws/docker/library` 与 `gcr.io` 拉取，未能在本机与 Docker Hub 的摘要核对。CI 不构建镜像，`Dockerfile` 的改动只有本机这一次构建作为证据。
 - 本机 `~/go/bin` 中的 golangci-lint v1.61.0 与 govulncheck v1.1.3 没有更新，不能用于本项目；`make lint` 与 `make vulncheck` 不依赖它们。
-- 运行在 `127.0.0.1:18137` 的服务（PID 40838）没有被重启，仍是旧二进制。`bin/alcor` 已被新构建替换，下次重启会使用新版本；本次没有新增迁移。
+- 任务完成时没有重启运行在 `127.0.0.1:18137` 的本地实例。2026-12-07 已按用户要求重新构建并重启，见 `implementation.md`「后续操作」。
