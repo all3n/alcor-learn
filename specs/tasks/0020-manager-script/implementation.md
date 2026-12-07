@@ -4,7 +4,7 @@
 
 - [x] Checkpoint 1：规格建立
 - [x] Checkpoint 2：脚本实现与引用迁移
-- [ ] Checkpoint 3：验证、重启本地实例与归档
+- [x] Checkpoint 3：验证、重启本地实例与归档
 
 ## 检查点日志
 
@@ -13,7 +13,7 @@
 - 创建任务目录的六个规格文档；在 `specs/README.md` 登记任务。
 - 用户在原始请求中已明确授权按此方案实施，确认记录写入 `plan.md`，状态为 `agreed`。
 
-### Checkpoint 2
+### Checkpoint 2 (`d7b8fdd`)
 
 - 新增仓库根目录的 `manager`，Git 模式 `100755`，`#!/usr/bin/env bash`，`set -euo pipefail`，只使用 bash 3.2 已有的语法。子命令与 `design.md`「命令一览」一致。
 - 删除 `Makefile`。原 11 个目标的命令、顺序和环境变量覆盖逐项对照后保持一致；`dev-server`、`deploy`、`vendor-datasets` 改为 `exec` 转调，行为等价。
@@ -32,4 +32,8 @@
 
 ### Checkpoint 3
 
-待执行。
+- 按“本地改动提交后直接重启生效”的约定，用新脚本执行 `./manager local restart`：先构建（13s 内完成），再停止旧进程 PID 90587（`1eec264`），启动新进程 PID 18575。旧进程收到 `SIGTERM` 后记录 `shutting down` 并退出。
+- 重启后 `/healthz` 返回 200，`/api/v1/version` 报告 `commit d7b8fdd` 与 `go1.27.4`。新进程的父进程为 1，命令为 `./bin/alcor serve`，监听 `127.0.0.1:18137`，日志继续写入 `/tmp/alcor-serve-18137.log`。
+- 新进程的环境变量只有 5 个 `ALCOR_*` 与 `HOME`、`PATH` 等基础变量；只核对了变量名，没有读取值。
+- 冒烟：`/` 与 `/textbooks` 返回 200，`/api/v1/no-such-endpoint` 返回 404 JSON；嵌入的前端资源中含新提示文案的文件 2 个、旧文案 0 个，并通过 HTTP 实际取回确认；重启前后的日志没有错误或告警。
+- 写入 `verification.md`，状态置为 `verified`，并更新 `specs/README.md`。本检查点的提交只改文档，按约定不需要再次重启。
