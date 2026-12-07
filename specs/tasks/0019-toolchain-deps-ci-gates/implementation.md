@@ -68,6 +68,13 @@
 - 最终复验通过：`go vet`、`go test -race ./...`、`make test`、`make lint`、`make vulncheck`、`actionlint`。
 - 写入 `verification.md`，把任务状态置为 `verified`，并更新 `specs/README.md`。
 
+## 后续操作（2026-12-07）
+
+- 用户要求本地改动提交后直接重启本地实例，使改动生效。
+- 重新执行 `make build`（`commit 1eec264`，go1.27.4）。先在 `127.0.0.1:18138` 用同一份配置预检通过，再停止旧进程 PID 40838（`31a3514`，go1.22.3，建于 2026-12-03），在同一地址 `127.0.0.1:18137` 启动新进程 PID 90587。
+- 重启后 `/healthz` 返回 200，`/api/v1/version` 报告 `commit 1eec264` 与 `go1.27.4`，日志继续写入 `/tmp/alcor-serve-18137.log`。
+- 本地实例的 5 个 `ALCOR_*` 变量此前只存在于旧进程的环境中，现已导出到 `data/local-instance.env`（权限 0600，`data/` 已被 `.gitignore` 忽略），之后重启都从该文件读取。新进程只带 `HOME`、`PATH` 等必要变量，不再继承启动 shell 的其它环境变量。
+
 ## 实施前预演
 
 2026-12-05 在 `/tmp` 的仓库副本上做了一次升级预演，没有改动仓库文件，副本已在预演后删除。
