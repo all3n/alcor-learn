@@ -54,6 +54,7 @@ verification.md    # 测试命令、结果、验收证据和残余风险
 | 学习概览全量可点击跳转详情与目标页筛选联动 | verified | [0017-dashboard-click-navigation](tasks/0017-dashboard-click-navigation/README.md) |
 | 个人档案出生日期自动计算周岁并锁定年龄输入 | verified | [0018-profile-birthdate-auto-age](tasks/0018-profile-birthdate-auto-age/README.md) |
 | Go 工具链与依赖升级、CI 门禁补齐 | verified | [0019-toolchain-deps-ci-gates](tasks/0019-toolchain-deps-ci-gates/README.md) |
+| 用 ./manager 管理脚本替换 Makefile | agreed | [0020-manager-script](tasks/0020-manager-script/README.md) |
 
 ## 待排期改进
 
