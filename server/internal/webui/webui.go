@@ -1,6 +1,6 @@
 // Package webui serves the compiled React SPA embedded into the binary.
 //
-// `make build` copies web/dist into ./dist before `go build`; in a plain
+// `./manager build` copies web/dist into ./dist before `go build`; in a plain
 // `go build` without the frontend, a short notice page is served instead.
 package webui
 
@@ -19,7 +19,7 @@ var embedded embed.FS
 
 const notBuiltPage = `<!doctype html><meta charset="utf-8"><title>Alcor Learn</title>
 <body style="font-family:system-ui;padding:48px;color:#333">
-<h2>前端尚未构建</h2><p>运行 <code>make build</code> 将 web/dist 嵌入二进制，或在开发时使用 <code>make dev-web</code>（Vite 代理到本服务）。</p>`
+<h2>前端尚未构建</h2><p>运行 <code>./manager build</code> 将 web/dist 嵌入二进制，或在开发时使用 <code>./manager dev-web</code>（Vite 代理到本服务）。</p>`
 
 // Handler returns a gin handler serving static files with SPA fallback.
 // Requests under /api/ never fall back to index.html.

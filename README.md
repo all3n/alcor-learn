@@ -10,15 +10,15 @@
 
 ```bash
 pnpm -C web install
-make test        # 后端测试、前端类型检查与 9 组前端测试
-make lint        # go vet、gofmt 与 golangci-lint v2.15.0
-make vulncheck   # govulncheck，检查依赖与标准库的已知漏洞
-make dev-server
+./manager test        # 后端测试、前端类型检查与 9 组前端测试
+./manager lint        # go vet、gofmt 与 golangci-lint v2.15.0
+./manager vulncheck   # govulncheck，检查依赖与标准库的已知漏洞
+./manager dev-server
 # 另一个终端
-make dev-web
+./manager dev-web
 ```
 
-`make lint` 与 `make vulncheck` 通过 `go run` 使用固定版本的工具，不需要单独安装；CI 执行同一组检查。
+`./manager lint` 与 `./manager vulncheck` 通过 `go run` 使用固定版本的工具，不需要单独安装；CI 执行同一组检查。仓库不提供 Makefile，全部开发命令见 `./manager help`。
 
 开发地址为 `http://127.0.0.1:5173`。首次启动前设置管理员密码，例如：
 
@@ -31,12 +31,27 @@ export ALCOR_BOOTSTRAP_ADMIN_PASSWORD=admin-pass-123
 ## 生产构建
 
 ```bash
-make build VERSION=v0.1.0
+./manager build v0.1.0
 ./bin/alcor --config config.example.yaml migrate up
 ./bin/alcor --config config.example.yaml serve
 ```
 
-`make build` 将 React 产物嵌入 Go 二进制。生产环境必须通过环境变量覆盖 `ALCOR_AUTH_JWT_SECRET` 和 `ALCOR_BOOTSTRAP_ADMIN_PASSWORD`。
+`./manager build` 将 React 产物嵌入 Go 二进制。生产环境必须通过环境变量覆盖 `ALCOR_AUTH_JWT_SECRET` 和 `ALCOR_BOOTSTRAP_ADMIN_PASSWORD`。
+
+## 本地实例
+
+`./manager local` 管理本机常驻的实例：配置来自 `data/local-instance.env`（不入库的 `ALCOR_*` 变量，格式为 `KEY='value'`，权限 0600），默认监听 `127.0.0.1:18137`，日志追加到 `/tmp/alcor-serve-18137.log`。
+
+```bash
+./manager local status               # 查看进程与版本
+./manager local restart              # 重新构建并重启，使本地改动生效
+./manager local restart --no-build   # 只重启，例如修改配置之后
+./manager local start                # 后台启动
+./manager local stop                 # 停止
+./manager local logs                 # 跟踪日志
+```
+
+地址、端口、日志与配置文件路径可以用环境变量 `LOCAL_HOST`、`LOCAL_PORT`、`LOCAL_LOG`、`LOCAL_ENV` 覆盖，详见 `./manager help local`。
 
 ## 单词本、开源词库导入与闪卡背词
 
@@ -48,18 +63,18 @@ make build VERSION=v0.1.0
 - **自定义单词本与多标签**：全语种支持新建/编辑/删除自定义单词本（设置书脊主题色、每轮目标词数、词书标签），支持为词条绑定最多 12 个自定义标签、按“词本 + 标签 + 状态 + 待复习”组合筛选，以及词表多选批量加入单词本 / 批量增删标签。
 - **沉浸式闪卡背词**：支持围绕任一单词本、自定义标签或全词库开启背词（`今日待复习 + 新词` / `仅待复习` / `仅生词` / `全量巩固`），联动多渠道单词与例句发音；支持 `Space` 翻面与 `1 忘记（本轮队尾重现巩固一次）/ 2 模糊 / 3 认识 / 4 标熟斩词` 快捷键。家庭协同成员可导入与打卡，陪伴只读成员可浏览词书进度并使用本地只读自测预览闪卡。
 - **本地 `data/vendor/` 外部词库浅克隆（离线毫秒直导）**：
-  - 执行 `make vendor-datasets`（即 `scripts/sync-vendor-datasets.sh`）可将 `lilinji/English` 与 `Badestrand/russian-dictionary` 通过 `git clone --depth=1 --single-branch` 浅克隆到 `data/vendor/<owner>/<repo>`（`data/` 已加入 `.gitignore`，不进入版本管理）。
-  - 可通过配置 `datasets.vendor_dir`（或环境变量 `ALCOR_DATASETS_VENDOR_DIR`）指定词库目录，默认 `data/vendor`（在 `server/` 子目录运行 `make dev-server` 时自动识别 `../data/vendor`）。
+  - 执行 `./manager vendor-datasets`（即 `scripts/sync-vendor-datasets.sh`）可将 `lilinji/English` 与 `Badestrand/russian-dictionary` 通过 `git clone --depth=1 --single-branch` 浅克隆到 `data/vendor/<owner>/<repo>`（`data/` 已加入 `.gitignore`，不进入版本管理）。
+  - 可通过配置 `datasets.vendor_dir`（或环境变量 `ALCOR_DATASETS_VENDOR_DIR`）指定词库目录，默认 `data/vendor`（`./manager dev-server` 在 `server/` 子目录启动时自动识别 `../data/vendor`）。
   - 本地克隆就绪后，前端“词书库与开源词表导入中心”可直接按分类筛选、搜索 960+ 本本地词书一键导入；即使通过 GitHub 链接导入，后端也会优先从本地 `data/vendor` 零公网流量读取。
 - **《一千小时》&《人人都能用英语》整合（[`ZuodaoTech/everyone-can-use-english`](https://github.com/ZuodaoTech/everyone-can-use-english)）**：
-  - `make vendor-datasets` 采用 Git 稀疏浅检出（`--depth=1 --single-branch --filter=blob:none --sparse`）仅同步教程 Markdown 与美语发音音图素材（`1000-hours/`、`book/`、`new-edition-drafts/`，跳过 `enjoy/` 客户端源码）到 `data/vendor/ZuodaoTech/everyone-can-use-english/`。
+  - `./manager vendor-datasets` 采用 Git 稀疏浅检出（`--depth=1 --single-branch --filter=blob:none --sparse`）仅同步教程 Markdown 与美语发音音图素材（`1000-hours/`、`book/`、`new-edition-drafts/`，跳过 `enjoy/` 客户端源码）到 `data/vendor/ZuodaoTech/everyone-can-use-english/`。
   - 在「语言学习（英语）」页内提供专属标签页 **“一千小时 & 人人都能用英语”**：内置 124 篇章节与 48 课《美语语音塑造》（支持 IPA 音标胶囊、舌位/口型 SVG 图解与英美男女原声 MP3 播放），以及 **1000h 跟读训练台**（“说自己想说的话”中文想法 AI 转书面与地道口语双版本、核心短语一键收入英语词库并打标 `1000小时`、逐句联动 TTS 发音与浏览器本地 `MediaRecorder` 录音对比回放、1000 小时里程碑打卡并同步学习记录）。
 
 ## 中国教材库与按需 PDF 阅读（TapXWorld/ChinaTextbook）
 
 侧栏“教材库”（`/textbooks`）集成了开源项目 [`TapXWorld/ChinaTextbook`](https://github.com/TapXWorld/ChinaTextbook)（覆盖小学、小学五•四学制、初中、初中五•四学制、高中、大学教材与数学刷题资料，共约 2,061 本独立 PDF 教材、43.4 GB 原始仓），采用**零全量拉取 + 单本按需缓存 + 内置阅读**架构：
 
-- **零冗余目录索引**：`make vendor-datasets` 使用 `git clone --depth=1 --single-branch --filter=blob:none --no-checkout` 为 `TapXWorld/ChinaTextbook` 仅同步零 PDF 体积的 Git 元数据（仅约 1.2 MB，包含生成的 `.alcor-index.json` 缓存），或在“教材库 -> ChinaTextbook 目录库”一键从 GitHub Trees API 刷新约 150 KB 索引。
+- **零冗余目录索引**：`./manager vendor-datasets` 使用 `git clone --depth=1 --single-branch --filter=blob:none --no-checkout` 为 `TapXWorld/ChinaTextbook` 仅同步零 PDF 体积的 Git 元数据（仅约 1.2 MB，包含生成的 `.alcor-index.json` 缓存），或在“教材库 -> ChinaTextbook 目录库”一键从 GitHub Trees API 刷新约 150 KB 索引。
 - **按需下载与分片自动合并**：按学段、学科、出版社/版本与关键词级联检索并导入单本教材（可选择仅收藏或立即缓存到本地 `data/vendor/TapXWorld/ChinaTextbook/pdfs/`）；针对仓库中 182 本因超过 50 MB 而拆分为 `*.pdf_merge_folder/*.pdf.1/.pdf.2...` 的教材，下载时自动按数字顺序流式拼接并校验 PDF 魔数，家庭多成员导入同一本教材直接复用本地缓存。
 - **内置 PDF 阅读器与学习档案联动**：支持上传本地 PDF（最大 100 MiB）、HTTP `Range` 分段流式加载与鉴权 `Blob` 内嵌预览、记录页码书签与读书笔记、释放本地磁盘缓存（保留进度与笔记）、关联知识图谱领域，以及一键记入学习记录与热力图统计（家庭只读视角允许阅读已缓存 PDF，写操作受权限拦截）。
 
@@ -178,7 +193,7 @@ signature.ed25519
 ```bash
 cp .env.example .env
 # 编辑 .env，替换两个敏感值
-make deploy
+./manager deploy
 ```
 
 部署使用 Docker Compose，数据保存在命名卷 `alcor-data`。脚本不会接受示例密钥或过短密码。

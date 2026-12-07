@@ -190,7 +190,7 @@ func (s *service) Overview(ctx context.Context, userID uint64) (OverviewDTO, err
 		Repo:       VendorRepo,
 		RepoURL:    VendorRepoURL,
 		Installed:  installed,
-		VendorHint: "make vendor-datasets",
+		VendorHint: "./manager vendor-datasets",
 		Summary: ProgressSummaryDTO{
 			TotalMinutes:       totalMinutes,
 			TotalHours:         totalHours,

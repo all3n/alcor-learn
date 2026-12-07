@@ -521,7 +521,7 @@ export function VocabCatalogAndImportModal({
                 >
                   {flatVendorEntries.length === 0 ? (
                     <Text type="secondary">
-                      尚未检测到本地 <code>data/vendor/</code> 词库克隆。可在项目根目录执行 <code>make vendor-datasets</code> 执行浅克隆，或直接使用下方本地文件上传 / 在线直导。
+                      尚未检测到本地 <code>data/vendor/</code> 词库克隆。可在项目根目录执行 <code>./manager vendor-datasets</code> 执行浅克隆，或直接使用下方本地文件上传 / 在线直导。
                     </Text>
                   ) : (
                     <Form
