@@ -40,6 +40,7 @@ jobs:
           go-version-input: '1.27'
           work-dir: ./server
           cache-dependency-path: server/go.sum
+          repo-checkout: false
       - run: pnpm -C web typecheck
       - run: pnpm -C web build
       - name: Build single binary
